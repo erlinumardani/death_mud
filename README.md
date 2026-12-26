@@ -114,7 +114,7 @@ Situs ini statis, jadi tidak ada langkah build. Pengaturannya ada di `vercel.jso
 npx vercel --prod
 ```
 
-Halaman koleksi ada di `/` dan game di `/game`.
+Situs yang sudah terbit: [koleksi model](https://death-mud.vercel.app) dan [game](https://death-mud.vercel.app/game).
 
 ---
 
