@@ -33,6 +33,7 @@ const TOOLS = /* glsl */ `
   uniform float uSoot;
   uniform float uChar;
   uniform float uHeat;
+  uniform float uGlow;
   uniform float uSeed;
   uniform vec2 uLamps;
   float wHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1)) + uSeed) * 43758.5453); }
@@ -120,7 +121,7 @@ function patch(shader, uniforms) {
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(mix(metalnessFactor, 0.65, wBare), 0.0, wBlack);')
     .replace('#include <normal_fragment_maps>', NORMAL)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance *= vCar.x > 0.0 ? uLamps.x : uLamps.y;
+      totalEmissiveRadiance *= uGlow * (vCar.x > 0.0 ? uLamps.x : uLamps.y);
       totalEmissiveRadiance += vec3(1.6, 0.34, 0.05) * uHeat * smoothstep(0.5, 0.85, wNoise(vCar.xz * 5.0 + vCar.y * 4.0)) * smoothstep(0.7, 1.7, vCar.z) * wBlack;`)
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
       #ifdef USE_CLEARCOAT
@@ -138,7 +139,7 @@ export class Wear {
       uDent: { value: Array.from({ length: DENTS }, () => new THREE.Vector4(0, -50, 0, 1)) },
       uPush: { value: Array.from({ length: DENTS }, () => new THREE.Vector4()) },
       uScratch: { value: 0 }, uSoot: { value: 0 }, uChar: { value: 0 }, uHeat: { value: 0 }, uSeed: { value: seed % 10 },
-      uLamps: { value: new THREE.Vector2(1, 1) },
+      uLamps: { value: new THREE.Vector2(1, 1) }, uGlow: { value: 1 }, // uGlow: light switch
     };
     this.clones = new Map();
     this.heal = 1;

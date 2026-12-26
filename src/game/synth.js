@@ -218,6 +218,20 @@ function even(x, rms = 0.2) {
   for (const c of list) for (let i = 0; i < c.length; i += 1) c[i] = Math.tanh(c[i] * k * 1.05) / 1.05;
   return x;
 }
+// Hum of a machine: harmonics [number, gain] whose pitch and strength never quite hold still
+function hum(seconds, f, parts, wobble) {
+  const out = silence(seconds);
+  const bend = wander(seconds, 7);
+  const swell = wander(seconds, 4);
+  let phase = rand();
+  for (let i = 0; i < out.length; i += 1) {
+    phase += (f * (1 + (bend[i] - 0.5) * 2 * wobble)) / RATE;
+    let y = 0;
+    for (const [n, a] of parts) y += Math.sin(TAU * phase * n + n) * a;
+    out[i] = y * (0.8 + swell[i] * 0.4);
+  }
+  return out;
+}
 const stereo = (make) => [make(0), make(1)];
 
 /* ---------- engines ---------- */
@@ -699,33 +713,117 @@ const SOUNDS = {
     }
     return level(drive(out, 1.5));
   },
-  shutter() {
-    const out = silence(1.5);
-    mix(out, shape(filter(filter(brown(1.5), 'low', 420), 'high', 110), (t) => Math.min(1, t / 0.08) * Math.min(1, (1.35 - t) / 0.1) * (t < 1.35 ? 1 : 0)), 0.9);
-    for (let i = 0; i < 20; i += 1) {
-      const t = i * 0.064 + rand() * 0.014;
-      strike(out, t, plate(between(170, 230), 7, 0.035, 0.4), between(0.3, 0.7));
-      snap(out, t, 0.004, 3600, 0.5);
+  // Solenoid, then the starter grinds against the compression of one cylinder after the other
+  starter() {
+    const out = silence(1);
+    latch(out, 0, 260, 0.75);
+    thump(out, 0, 130, 80, 0.02, 0.3);
+    const from = 0.045;
+    const to = 0.62;
+    const beat = 0.112;
+    const x = silence(1);
+    const air = noise(1);
+    let phase = 0;
+    for (let i = 0; i < x.length; i += 1) {
+      const t = i / RATE - from;
+      if (t < 0) continue;
+      const push = 0.5 - 0.5 * Math.cos((TAU * t) / beat); // 1 where the piston resists
+      const over = Math.max(0, i / RATE - to);
+      // Once the engine fires, the pinion lets go and runs out
+      const f = over ? 520 * Math.exp(-over / 0.16) + 130 : (235 - 70 * push) * Math.min(1, 0.45 + t / 0.05);
+      phase = (phase + f / RATE) % 1;
+      const gain = Math.min(1, t / 0.012) * (over ? 0.4 * Math.exp(-over / 0.075) : 0.62 + 0.38 * push);
+      x[i] = ((phase * 2 - 1) * 0.5 + (phase < 0.3 ? 0.35 : -0.15) + air[i] * (0.6 + 0.5 * push)) * gain;
     }
-    latch(out, 1.32, 210, 0.9);
+    filter(x, 'peak', 720, 1.3, 9);
+    filter(x, 'peak', 1850, 1.6, 7);
+    filter(filter(x, 'low', 3600), 'high', 170);
+    mix(out, drive(x, 1.6), 0.6);
+    for (let t = from + beat / 2; t < to; t += beat) {
+      thump(out, t, 92, 58, 0.026, 0.55);
+      snap(out, t, 0.016, 700, 0.4);
+    }
     return level(drive(out, 1.3));
   },
-  hoist() {
-    const out = silence(1.6);
-    let phase = 0;
-    for (let i = 0; i < out.length; i += 1) {
-      const t = i / RATE;
-      phase += (TAU * (74 + 26 * Math.min(1, t / 0.3))) / RATE;
-      out[i] = (Math.sin(phase) + 0.6 * Math.sin(phase * 2) + 0.4 * Math.sin(phase * 5) + 0.25 * Math.sin(phase * 9)) * 0.4;
+  // A tyre rolls onto the steel turntable
+  plate() {
+    const out = silence(0.7);
+    thump(out, 0, 118, 66, 0.042, 0.6);
+    snap(out, 0, 0.02, 900, 1.5);
+    strike(out, 0.004, [[84, 0.4, 0.1], [131, 0.55, 0.1], [187, 0.7, 0.085], [274, 0.7, 0.07], [421, 0.6, 0.05], [655, 0.4, 0.034], [980, 0.25, 0.02]].map(([f, a, d]) => [f * between(0.95, 1.05), a, d]), 0.42);
+    // The plate rattles in its bearing
+    for (let t = between(0.03, 0.045), g = 0.2; g > 0.03; g *= 0.6) {
+      strike(out, t, plate(between(300, 360), 5, 0.02, 0.4), g);
+      snap(out, t, 0.004, 1800, g);
+      t += between(0.026, 0.044);
     }
-    mix(out, filter(noise(1.6), 'band', 1900, 0.7), 0.25);
-    shape(out, (t) => Math.min(1, t / 0.08) * Math.min(1, (1.35 - t) / 0.12) * (t < 1.35 ? 1 : 0));
-    latch(out, 0, 300, 0.6);
-    latch(out, 1.38, 240, 0.9);
+    return level(filter(out, 'low', 4200));
+  },
+  // Shutter or hoist reaches its stop, and the slats shiver
+  clank() {
+    const out = silence(0.8);
+    thump(out, 0, 105, 60, 0.045, 0.5);
+    snap(out, 0, 0.016, 1500, 1.3);
+    strike(out, 0, plate(between(205, 235), 10, 0.08, 0.3), 0.5);
+    shower(out, 0.015, 0.34, 22, (t, g) => scrap(out, 420, 2400, 0.024)(t, g * 0.28), 1.6);
+    return level(filter(drive(out, 1.3), 'low', 5200));
+  },
+  handbrake() {
+    const out = silence(0.42);
+    for (let i = 0; i < 6; i += 1) {
+      const t = 0.01 + i * 0.034 + rand() * 0.004;
+      snap(out, t, 0.0014, 4800, 0.4);
+      strike(out, t, [[1240 + i * 40, 0.6, 0.006], [2380, 0.4, 0.004], [540, 0.5, 0.009]], 0.5 + i * 0.05);
+    }
+    thump(out, 0.23, 170, 95, 0.02, 0.4);
+    snap(out, 0.23, 0.008, 1100, 0.4);
     return level(out);
   },
 
   /* ----- loops ----- */
+
+  // Every part of a machine is brought to the same strength first, so that the numbers below are its real share.
+  // Roller shutter: chain motor, slats running over the drum, the whole curtain rustling
+  shutter() {
+    const long = 2.65;
+    const beat = 0.08;
+    const x = even(filter(hum(long, 100, [[1, 0.5], [2, 0.34], [3, 0.12], [4, 0.08]], 0.006), 'low', 520), 0.055);
+    mix(x, even(times(filter(noise(long), 'band', 640, 7), wander(long, 9).map((v) => 0.5 + v * 0.6))), 0.34);
+    const rustle = filter(filter(noise(long), 'band', 1500, 0.55), 'low', 4200);
+    for (let i = 0; i < rustle.length; i += 1) rustle[i] *= 0.3 + 0.7 * Math.exp(-(((i / RATE) % beat) / beat) * 3.2);
+    mix(x, even(times(rustle, wander(long, 5).map((v) => 0.6 + v * 0.7))), 0.6);
+    const slats = silence(long);
+    for (let t = 0.002; t < long - 0.05; t += beat) {
+      const at = t + rand() * 0.012;
+      const g = between(0.35, 1);
+      strike(slats, at, plate(between(330, 460), 7, 0.02, 0.4), g);
+      snap(slats, at, 0.006, 2600, g);
+    }
+    mix(x, even(slats), 0.75);
+    return even(loop(x));
+  },
+  // Hydraulic power pack: motor, gear pump, oil rushing through the hose
+  hoist() {
+    const long = 2.45;
+    const x = even(hum(long, 100, [[1, 0.5], [2, 0.4], [3, 0.16]], 0.005), 0.07);
+    mix(x, even(filter(hum(long, 318, [[1, 0.5], [2, 0.36], [3, 0.24], [4, 0.14]], 0.014), 'low', 1500)), 0.3);
+    mix(x, even(times(filter(noise(long), 'band', 820, 0.9), wander(long, 24).map((v) => 0.6 + v * 0.6))), 0.7);
+    mix(x, even(filter(filter(noise(long), 'high', 1900), 'low', 5200)), 0.22);
+    return even(loop(x));
+  },
+  // Turntable: a heavy plate on rollers, pulled by a small geared motor
+  table() {
+    const long = 3.3;
+    const x = even(times(filter(filter(brown(long), 'low', 300), 'high', 75), wander(long, 6).map((v) => 0.7 + v * 0.6)), 0.13);
+    mix(x, even(times(filter(noise(long), 'band', 430, 4), wander(long, 11).map((v) => 0.5 + v * 0.6))), 0.5);
+    mix(x, even(filter(noise(long), 'band', 1250, 1)), 0.16);
+    // Rollers pass the joints in the rail
+    for (let t = 0.05; t < long - 0.1; t += 0.43) {
+      thump(x, t + rand() * 0.02, 105, 74, 0.03, 0.2);
+      snap(x, t + rand() * 0.02, 0.01, 900, 0.3);
+    }
+    return even(loop(x), 0.18);
+  },
 
   gravel() {
     const x = filter(filter(pink(2.5), 'low', 1100), 'high', 170);
@@ -850,12 +948,14 @@ const SOUNDS = {
       return c;
     }), 0.9));
   },
+  // Evening air in a big shed: outside wind, a slow ceiling fan, a faint lamp hum
   hall() {
     return even(loop(stereo(() => {
-      const x = filter(brown(3.6), 'low', 240);
-      const hum = silence(3.6);
-      for (let i = 0; i < hum.length; i += 1) hum[i] = Math.sin((TAU * 50 * i) / RATE) * 0.5 + Math.sin((TAU * 100 * i) / RATE) * 0.35 + Math.sin((TAU * 300 * i) / RATE) * 0.06;
-      return mix(x, hum, 0.35);
+      const x = even(filter(filter(brown(3.6), 'low', 240), 'high', 70), 0.12);
+      const fan = filter(noise(3.6), 'band', 420, 0.6);
+      for (let i = 0; i < fan.length; i += 1) fan[i] *= 0.4 + 0.6 * (0.5 - 0.5 * Math.cos((TAU * 2 * i) / RATE)) ** 2;
+      mix(x, even(fan), 0.5);
+      return mix(x, even(hum(3.6, 100, [[1, 0.5], [2, 0.3], [3, 0.1]], 0.004)), 0.12);
     }), 0.6));
   },
 };

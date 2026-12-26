@@ -55,8 +55,37 @@ function prepare(key, model) {
   };
   visit(root);
   wear.cold = true;
+  // Lamps are switched here; their light comes from the garage, so that a second car needs no new shaders
+  const lamps = [];
+  const glows = [];
+  root.traverse((o) => {
+    if (o.isPointLight) lamps.push({ o, at: new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), color: o.color, intensity: o.intensity, distance: o.distance, decay: o.decay });
+    else if (o.material?.blending === THREE.AdditiveBlending) glows.push({ o, opacity: o.material.opacity });
+  });
+  for (const { o } of lamps) o.removeFromParent();
+  lamps.sort((a, b) => b.at.z - a.at.z);
+  const hubs = wheelSpinners.map((w) => new THREE.Vector3().setFromMatrixPosition(w.matrixWorld));
   Object.assign(model, {
     wear,
+    lamps,
+    axles: { front: Math.max(...hubs.map((h) => h.z)), rear: Math.min(...hubs.map((h) => h.z)), radius: hubs[0].y, radii: hubs.map((h) => h.y) },
+    // 0 off .. 1 on
+    setLights(k) {
+      wear.u.uGlow.value = 0.06 + 0.94 * k;
+      for (const { o, opacity } of glows) {
+        o.visible = k > 0.02;
+        o.material.opacity = opacity * k;
+      }
+    },
+    // Straight wheels, level body
+    rest() {
+      model.bodyGroup.position.y = 0;
+      model.bodyGroup.rotation.set(0, 0, 0);
+      model.shocksGroup.position.y = 0;
+      model.shocksGroup.scale.y = 1;
+      model.steeringBarGroup.position.x = 0;
+      for (const k of model.frontSteeringKnuckles) k.rotation.y = 0;
+    },
     lost: 0,
     setLost(n) {
       model.lost = n;
@@ -78,7 +107,7 @@ function buildModel(key) {
     const body = buildCarBody(materials);
     const root = new THREE.Group();
     root.add(chassis.chassisRoot, body.bodyGroup);
-    return { root, wheelSpinners: chassis.wheelSpinners };
+    return { ...chassis, root, bodyGroup: body.bodyGroup };
   }
   if (key === 'xlh9145') {
     const truck = buildMonsterTruck();
@@ -260,6 +289,7 @@ function bake(key) {
   const parent = root.parent;
   const { lost } = model;
   model.setLost(0);
+  model.rest();
   root.removeFromParent();
   root.updateMatrixWorld(true);
   const wheels = wheelSpinners.map((spinner) => {

@@ -8,12 +8,12 @@ const LOUD = {
   shot: 0.42, hit: 0.4, ricochet: 0.2, dirt: 0.22, drum: 0.45, crash: 0.75, bump: 0.5, glass: 0.34, wood: 0.6, stone: 0.6, rubber: 0.6, snow: 0.6,
   explode: 1.15, boom: 0.95, pop: 0.42, launch: 0.6, smash: 0.6, land: 0.6, mine: 0.4, part: 0.55, zap: 0.24, alarm: 0.1,
   ammo: 0.42, repair: 0.42, turbo: 0.3, missile: 0.5, mines: 0.42, cash: 0.32, click: 0.22, deny: 0.34, count: 0.26, go: 0.36, lap: 0.3,
-  win: 0.5, lose: 0.4, weld: 0.3, ratchet: 0.3, shutter: 0.36, hoist: 0.26,
+  win: 0.5, lose: 0.4, weld: 0.3, ratchet: 0.3, starter: 0.13, plate: 0.3, clank: 0.3, handbrake: 0.2,
 };
 // Sounds heard often come in several takes
-const TAKES = { shot: 5, hit: 5, ricochet: 4, dirt: 3, crash: 4, bump: 4, glass: 2, wood: 2, stone: 3, rubber: 2, snow: 2, explode: 2, boom: 3, pop: 4, smash: 3, land: 2, part: 3, zap: 3 };
+const TAKES = { shot: 5, hit: 5, ricochet: 4, dirt: 3, crash: 4, bump: 4, glass: 2, wood: 2, stone: 3, rubber: 2, snow: 2, explode: 2, boom: 3, pop: 4, smash: 3, land: 2, part: 3, zap: 3, plate: 3 };
 const ENGINE_RPM = [1100, 2400, 4200, 6500];
-const LOOPS = ['gravel', 'asphalt', 'wet', 'frost', 'skid', 'squeal', 'jet', 'rocket', 'fire', 'steam', 'rattle', 'wind', 'rain', 'forest', 'arena', 'hall'];
+const LOOPS = ['gravel', 'asphalt', 'wet', 'frost', 'skid', 'squeal', 'jet', 'rocket', 'fire', 'steam', 'rattle', 'wind', 'rain', 'forest', 'arena', 'hall', 'shutter', 'hoist', 'table'];
 
 let ctx = null;
 let bus = null;
@@ -26,7 +26,7 @@ let running = 0;
 /* ---------- rendering ---------- */
 
 function renderAll() {
-  const jobs = ['click', 'deny', 'cash', 'shutter', 'weld', 'ratchet', 'hoist', 'echo/hall', 'hall', 'count', 'go'].map((name) => [name, 0]);
+  const jobs = ['click', 'deny', 'cash', 'echo/hall', 'hall', 'starter', 'shutter', 'plate', 'clank', 'handbrake', 'table', 'hoist', 'weld', 'ratchet', 'count', 'go'].map((name) => [name, 0]);
   const known = new Set(jobs.map(([n]) => n));
   const add = (name, variant = 0) => jobs.push([name, variant]);
   for (const name of Object.keys(LOUD)) if (!known.has(name) && !['win', 'lose'].includes(name)) add(name);
@@ -189,11 +189,12 @@ export function play(name, volume = 1, { pan = 0, far = 0, rate = 1, delay = 0, 
 
 /* ---------- loops ---------- */
 
-// Endless sound; silent until set() gives it a volume. to: 'engine' or 'around'
+// Endless sound; silent until set() gives it a volume. to: 'engine' or 'around'; echo: share sent into the room
 export class Loop {
-  constructor(name, to = 'around') {
+  constructor(name, to = 'around', echo = 0) {
     this.key = `${name}#0`;
     this.to = to;
+    this.echo = echo;
     this.at = { gain: 0, rate: 1, pan: 0, cut: 20000 };
   }
 
@@ -214,6 +215,7 @@ export class Loop {
       out = out.connect(this.side);
     }
     out.connect(bus[this.to]);
+    if (this.echo) out.connect(gainNode(this.echo, bus.echo));
     this.out = out;
     this.src.start(0, Math.random() * buffer.duration);
     return true;
@@ -257,10 +259,10 @@ const MOTORS = {
 
 // An engine with a gearbox. Four recordings at fixed revs blend into any rev in between.
 export class Engine {
-  constructor(car, vmax) {
+  constructor(car, vmax, echo = 0) {
     this.motor = MOTORS[car];
     this.vmax = vmax;
-    this.layers = ENGINE_RPM.map((rpm) => new Loop(`engine/${this.motor.type}/${rpm}`, 'engine'));
+    this.layers = ENGINE_RPM.map((rpm) => new Loop(`engine/${this.motor.type}/${rpm}`, 'engine', echo));
     this.rpm = this.motor.idle;
     this.gear = 0;
     this.shift = 0;
@@ -273,8 +275,8 @@ export class Engine {
     return this.vmax * ((gear + 1) / this.motor.gears) ** 0.86;
   }
 
-  // sick 0..1: how badly it misfires. Returns true at the moment the exhaust backfires.
-  update(dt, { speed = 0, gas = 0, air = false, boost = false, sick = 0, volume = 1, pan = 0, far = 0, doppler = 1 }) {
+  // on: false lets it die. sick 0..1: how badly it misfires. Returns true at the moment the exhaust backfires.
+  update(dt, { on = true, speed = 0, gas = 0, air = false, boost = false, sick = 0, volume = 1, pan = 0, far = 0, doppler = 1 }) {
     const { idle, red, gears, loud } = this.motor;
     const v = Math.abs(speed);
     const ratio = v / this.topOf(this.gear);
@@ -295,8 +297,10 @@ export class Engine {
     if (this.gear === 0) target = Math.max(target, idle + (red - idle) * 0.42 * gas);
     if (air) target = Math.max(target, idle + (red - idle) * (0.25 + 0.72 * gas));
     if (boost) target *= 1.05;
+    if (!on) target = 0;
     this.rpm += (target - this.rpm) * Math.min(1, dt * (target > this.rpm ? 9 : 6));
-    const want = this.shift ? 0.12 : gas;
+    const alive = Math.max(0, Math.min(1, (this.rpm - 190) / (idle * 0.55)));
+    const want = this.shift || !on ? 0.12 : gas;
     if (this.load > 0.7 && want < 0.2 && this.rpm > red * 0.6 && !this.shift) pop ||= Math.random() < dt * 9 * (1 + sick);
     this.load += (want - this.load) * Math.min(1, dt * 14);
 
@@ -309,7 +313,7 @@ export class Engine {
     }
     const rpm = this.rpm * (0.94 + this.miss * 0.06) * (1 + Math.sin(performance.now() * 0.011) * 0.012 * (1 - this.load));
     const limiter = this.rpm > red * 0.985 && Math.sin(performance.now() * 0.09) > 0.2 ? 0.55 : 1;
-    const gain = volume * loud * (0.36 + 0.64 * this.load) * (0.7 + 0.3 * (this.rpm / red)) * this.miss * limiter;
+    const gain = volume * loud * (0.36 + 0.64 * this.load) * (0.7 + 0.3 * (this.rpm / red)) * this.miss * limiter * alive;
     const cut = (620 + this.load * 2500 + this.rpm * (0.12 + this.load * 0.55)) * (1 - far * 0.75) * (0.55 + this.miss * 0.45);
     let i = ENGINE_RPM.findIndex((r) => r > rpm) - 1;
     if (i === -2) i = ENGINE_RPM.length - 2;

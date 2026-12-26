@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { getShowModel } from './vehicles.js';
 import { Effects, FRAME } from './effects.js';
 import { Kit, propMaterial } from './props.js';
-import { Engine, Loop, play } from './audio.js';
-import { CARS } from './cars.js';
-import { PARTS_LOST, stageOf } from './damage.js';
+import { Loop, play } from './audio.js';
+import { CAR_KEYS } from './cars.js';
+import { DECK, Ride, Route, wrap } from './ride.js';
 
 const { lerp, clamp } = THREE.MathUtils;
 const rnd = (k) => (Math.random() - 0.5) * k;
@@ -23,7 +23,13 @@ const SHOTS = {
 };
 const SPOT = { x: 0, z: 0, h: 0.62 }; // where a parked car stands
 const DOOR_Z = -9;
-const DECK = 0.17; // wheel height on the lowered turntable
+// Cars leave to the left behind the wall and arrive from the right, nose first. With these bends and this
+// head start every pair of cars keeps half a metre between them and clears the door posts.
+const BEND = 5;
+const TURN = BEND * (Math.PI / 2);
+const WAY_OUT = new Route(0, 0, Math.PI, [[6.5], [TURN, 1 / BEND], [4]]);
+const WAY_IN = new Route(BEND + 2.4, -6.5 - BEND, -Math.PI / 2, [[2.4], [TURN, 1 / BEND], [6.5]]);
+const GAP = 8.3;
 
 function floorTexture() {
   const canvas = document.createElement('canvas');
@@ -126,6 +132,20 @@ function duskTexture() {
   return tex;
 }
 
+// Light falling on the floor around the turntable
+function shineTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  [[0, '#000000'], [0.63, '#000000'], [0.665, '#ffcf8f'], [0.74, '#7a5a34'], [0.86, '#22180d'], [1, '#000000']].forEach(([at, c]) => g.addColorStop(at, c));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function furnish(k) {
   const STEEL = 0x77736c;
   // Walls: planks left, tin right, brick piers at the back
@@ -181,30 +201,36 @@ export class Garage {
     this.eye = new THREE.Vector3(0, 2.6, 15);
     this.aim = new THREE.Vector3(...SHOTS.title.aim);
     this.fov = SHOTS.title.fov;
-    this.motion = null; // running car move
+    this.motion = null; // running car move: { out, gone } while cars change places, { done } on the way to a race
     this.job = null; // running repair or upgrade
     this.lift = 0;
     this.liftTo = 0;
     this.door = 0.32;
     this.doorTo = 0.32;
-    this.turn = 0;
-    this.key = null;
+    this.liftV = this.doorV = 0;
+    this.spin = 0; // turntable speed
+    this.want = null; // car the menu asked for
+    this.ride = null; // car on show
+    this.guest = null; // car on its way out
+    this.glamour = 0; // showroom light
+    this.cold = [...CAR_KEYS]; // cars still to be prepared, and the parts of the one at hand
+    this.parts = [];
+    this.warmIn = 1.5;
+    this.unseen = new THREE.Group();
+    this.unseen.position.y = -70;
+    this.scene.add(this.unseen);
     this.hum = new Loop('hall');
-    this.engine = null;
-    this.hp = 100; // body as shown
-    this.hpTo = 100;
-    this.smokeT = 0;
+    this.sounds = { door: new Loop('shutter', 'around', 0.35), hoist: new Loop('hoist', 'around', 0.3), valve: new Loop('steam', 'around', 0.2), table: new Loop('table') };
 
     this.material = propMaterial();
     this.buildRoom();
     this.buildLights();
     this.fx = new Effects(this.scene, { density: matchMedia('(pointer: coarse)').matches ? 0.5 : 1, lights: 1 });
-
-    // slot carries the parked car; spin turns it for the dealer
-    this.slot = new THREE.Group();
-    this.slot.rotation.y = SPOT.h;
-    this.scene.add(this.slot);
   }
+
+  get slot() { return this.ride.slot; }
+  get model() { return this.ride.model; }
+  get cars() { return this.guest && this.guest !== this.ride ? [this.ride, this.guest] : [this.ride]; }
 
   buildRoom() {
     const { scene, material } = this;
@@ -235,6 +261,13 @@ export class Garage {
       for (const x of [-1.05, 1.05]) k.box(0.95, 0.05, 4.2, 0x67635b, x, 0.07, 0);
       for (let i = 0; i < 8; i += 1) for (const x of [-1.05, 1.05]) k.box(0.85, 0.03, 0.06, 0x8b867b, x, 0.11, -1.8 + i * 0.51);
     });
+    // Light strip around the edge, and its shine on the floor
+    this.strip = new THREE.Mesh(new THREE.CylinderGeometry(2.835, 2.835, 0.045, 72, 1, true), new THREE.MeshBasicMaterial({ toneMapped: false }));
+    this.strip.position.y = -0.02;
+    this.deck.add(this.strip);
+    this.shine = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 8.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: shineTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.shine.position.y = 0.012;
+    scene.add(this.shine);
     this.legs = [-1, 1].flatMap((side) => [-1, 1].map((lean) => {
       const leg = mesh((k) => k.box(0.16, 0.16, 3.2, 0xb3281c, 0, 0, 0));
       leg.position.x = side * 1.5 + lean * 0.1;
@@ -263,7 +296,11 @@ export class Garage {
 
   buildLights() {
     const { scene } = this;
-    scene.add(new THREE.HemisphereLight(0xffd9b0, 0x2b2018, 0.42));
+    this.sky = new THREE.HemisphereLight(0xffd9b0, 0x2b2018, 0.42);
+    scene.add(this.sky);
+    // Headlights: one for the car on show, one shared by its tail and a second car
+    this.beams = [0, 1].map(() => new THREE.PointLight(0xffffff, 0, 3, 1.6));
+    scene.add(...this.beams);
     this.lamp = new THREE.SpotLight(0xffe2ba, 210, 26, 0.72, 0.8);
     this.lamp.position.set(3.2, 8.8, 5.4);
     this.lamp.target.position.set(0, 0.6, 0);
@@ -287,104 +324,110 @@ export class Garage {
 
   show(shot) {
     this.shot = SHOTS[shot] ? shot : 'race';
-    const up = shot === 'shop' ? 1 : 0;
-    if (up !== this.liftTo && !this.motion) play('hoist', 1, { rate: up ? 1 : 0.88 });
-    this.liftTo = up;
-    this.doorTo = shot === 'race' || shot === 'title' ? 0.62 : 0.2;
+    this.liftTo = shot === 'shop' ? 1 : 0;
+    this.doorTo = { race: 0.62, title: 0.62, dealer: 1 }[shot] ?? 0.2;
+  }
+
+  // Gets the other cars ready in small bites, so that the first look at each does not stutter. One frame builds
+  // a car, the next ones hand it to the graphics card, a few parts at a time and far below the floor.
+  warmUp(dt) {
+    this.unseen.clear();
+    if (this.motion || (this.warmIn -= dt) > 0) return;
+    if (!this.parts.length) {
+      const key = this.cold.shift();
+      this.warmIn = key ? 0.5 : Infinity;
+      if (!key) return;
+      const { root } = getShowModel(key);
+      root.traverseVisible((o) => { if (o.isMesh) this.parts.push(o); });
+      if (!root.parent) this.renderer.compileAsync(root, this.camera, this.scene).catch(() => {});
+      return;
+    }
+    for (const part of this.parts.splice(0, 10)) {
+      const copy = part.clone(false);
+      copy.frustumCulled = false;
+      this.unseen.add(copy);
+    }
+    if (!this.parts.length) this.warmIn = 0.5;
   }
 
   // Drives the current car out and the new one in; the first car is simply there
   // hp: body health, shown as wear on the model; raced: show it at once instead of as a repair
   park(key, hp = 100, raced = false) {
-    this.hpTo = hp;
-    if (this.key === key) {
-      if (raced) this.wearAs(hp);
+    this.want = key;
+    this.wantHp = hp;
+    if (this.ride?.key === key && !this.motion?.out) {
+      this.ride.hpTo = hp;
+      if (raced) this.ride.wearAs(hp);
       return;
     }
-    const first = this.key === null;
-    this.key = key;
-    if (first || this.still || document.hidden) {
-      this.place(key);
-      this.motion = null;
-      return;
-    }
+    if (!this.ride || this.still || document.hidden) this.place(key);
+    else if (!this.motion) this.swap();
+  }
+
+  // Puts a car on its spot without a drive
+  place(key) {
+    this.motion = null;
+    this.guest?.dispose();
+    this.guest = null;
+    const h = this.ride?.slot.rotation.y ?? SPOT.h;
+    this.enter(key);
+    this.ride.stand(SPOT.x, DECK, SPOT.z, h);
+    this.spin = 0;
+  }
+
+  enter(key) {
+    if (this.ride !== this.guest) this.ride?.dispose();
+    this.ride = new Ride(key, this.wantHp, this.fx);
+    this.scene.add(this.ride.slot);
+  }
+
+  swap() {
     this.liftTo = 0;
     this.job = null;
-    this.motion = { t: 0, out: this.motion?.swapped === false ? this.motion.out : true, swapped: false, next: key };
-    play('shutter');
+    this.motion = { out: false };
+    this.ride.ignite();
   }
 
-  place(key) {
-    this.slot.clear();
-    this.engine?.stop();
-    this.engine = new Engine(key, CARS[key].vmax);
-    this.model = getShowModel(key);
-    this.car = new THREE.Group();
-    this.car.add(this.model.root);
-    this.slot.add(this.car);
-    this.wearAs(this.hpTo);
-  }
-
-  wearAs(hp) {
-    this.hp = hp;
-    this.model.wear.preset(hp);
-    this.model.setLost(PARTS_LOST[stageOf(hp)]);
-    this.model.wear.update(0, hp, this.model.root, true);
-  }
-
-  // Repairs show while the welder works; a car back from a race is simply as it is
-  condition(dt) {
-    const { model, fx } = this;
-    const waiting = this.motion && !this.motion.swapped && !this.motion.leaving;
-    if (!waiting && this.hp !== this.hpTo) {
-      if (this.hpTo > this.hp && !this.still) this.hp = Math.min(this.hpTo, this.hp + dt * 48);
-      else {
-        this.hp = this.hpTo;
-        model.wear.preset(this.hp);
-      }
-      model.setLost(PARTS_LOST[stageOf(this.hp)]);
-    }
-    model.wear.update(dt, this.hp, model.root);
-    const stage = stageOf(this.hp);
-    this.smokeT -= dt;
-    if (stage < 3 || this.smokeT > 0) return;
-    this.smokeT = 0.09;
-    const p = this.slot.localToWorld(new THREE.Vector3(rnd(0.5), 1.35, 1.15 + rnd(0.4)));
-    fx.add(p.x, p.y, p.z, { v: [rnd(0.3), 0.9, rnd(0.3)], from: stage > 3 ? '#4a433d' : '#e9e4da', to: '#8d857b', size: 0.22, grow: 1, life: 1.6, alpha: stage > 3 ? 0.36 : 0.26, drag: 0.4, spin: rnd(0.8), fadeIn: 0.15 });
-    if (stage > 4 && Math.random() < 0.25) fx.sparks(p.x, p.y, p.z, 3, 3, [0, 1, 0], '#8fc8ff');
-  }
-
-  // Sparks and tools: part is engine, tire, armor or repair
+  // Sparks and tools: part is engine, tire, armor or repair; sold: the new owner starts the car
   work(part) {
+    if (part === 'sold') {
+      this.ride.soldIn = 0.7;
+      return;
+    }
     this.job = { part, t: 0, wait: 0, step: 0 };
     play(part === 'tire' ? 'ratchet' : 'weld');
   }
 
-  // Leaves through the door; resolves when the car is gone
+  // Drives off to the race; resolves when the car is gone
   leave() {
-    if (this.still || document.hidden) return Promise.resolve();
+    if (this.still || document.hidden || this.motion) return Promise.resolve();
     this.liftTo = 0;
     this.job = null;
     return new Promise((done) => {
-      this.motion = { t: 0, leaving: true, done };
-      play('shutter');
+      this.motion = { done };
+      this.ride.ignite();
       // The race starts even if the page stops drawing
-      setTimeout(done, 2600);
+      setTimeout(done, 3400);
     });
   }
 
   // The race takes over the loudspeakers
   hush() {
     this.hum.set(0);
-    this.engine?.quiet();
+    for (const s of Object.values(this.sounds)) s.set(0);
+    this.ride.hush();
+    this.guest?.hush();
   }
 
   back() {
     this.motion = null;
-    this.slot.visible = true;
-    this.slot.position.set(SPOT.x, 0, SPOT.z);
-    this.slot.rotation.y = SPOT.h;
+    this.guest?.dispose();
+    this.guest = null;
+    this.ride.kill();
+    this.ride.stand(SPOT.x, DECK, SPOT.z, SPOT.h);
+    this.spin = 0;
     this.door = 0.2;
+    this.doorV = this.liftV = this.lift = 0;
   }
 
   /* ----- per frame ----- */
@@ -400,57 +443,137 @@ export class Garage {
     this.pull = this.wide ? 1 : clamp(0.95 / camera.aspect, 1.2, 2.1);
   }
 
-  // t runs 0..1 along the way between the bay and the yard
-  drive(t, dt, forward) {
-    const e = ease(clamp(t, 0, 1));
-    const z = lerp(SPOT.z, DOOR_Z - 9, e);
-    const before = this.slot.position.z;
-    this.slot.position.set(Math.sin(e * Math.PI) * 0.7, z > -2.6 ? DECK : 0, z);
-    // Turns nose to the door before leaving, comes back in tail first
-    const swing = ease(clamp(t * 2.6, 0, 1));
-    this.slot.rotation.y = lerp(SPOT.h, Math.PI, swing);
-    const speed = (z - before) / Math.max(dt, 0.001);
-    for (const w of this.model.wheelSpinners ?? []) w.rotation.x -= speed * dt * (forward ? 1.5 : 1.5);
-    if (Math.abs(speed) > 1) {
-      for (const x of [-1, 1]) if (Math.random() < 0.8) this.fx.dust(this.slot.position.x + x, 0.2, z + 1.8, 0.5, '#cdb48f', [rnd(1), 0.5, 1.4], 0.22, 1.1);
+  // Turns the plate with the weight of a car on it: to an angle, or on and on at a rate. True when it stands at the angle.
+  turnTable(dt, { to = null, rate = 0, push = 5, top = 2.3 }) {
+    const { slot } = this;
+    const gap = to === null ? 0 : wrap(to - slot.rotation.y);
+    if (to !== null && Math.abs(gap) < 0.006 && Math.abs(this.spin) < 0.08) {
+      slot.rotation.y = to;
+      this.spin = 0;
+      return true;
     }
+    const goal = to === null ? rate : Math.sign(gap) * Math.min(top, Math.sqrt(1.5 * push * Math.abs(gap)));
+    this.spin += clamp(goal - this.spin, -push * 1.6 * dt, push * dt);
+    slot.rotation.y += this.spin * dt;
+    return false;
   }
 
-  moveCar(dt) {
+  moveCars(dt) {
     const m = this.motion;
-    this.hum.set(0.05, { soft: 0.4 });
+    const { ride, shot } = this;
     if (!m) {
-      this.engine?.quiet();
+      // The dealer shows the car from all sides; elsewhere it goes back to its parking angle, straight on the lift
+      // after an arrival it first swings into a three-quarter view
+      if (this.fresh && ride.slot.rotation.y > SPOT.h) this.fresh = false;
+      const waiting = ride.brakeIn < Infinity;
+      if (this.still) this.turnTable(1, { to: shot === 'shop' ? 0 : SPOT.h, push: 99, top: 99 });
+      else if (shot === 'dealer') this.turnTable(dt, { rate: waiting ? 0 : this.fresh ? 0.85 : 0.27, push: this.fresh ? 1.3 : 0.5 });
+      else this.turnTable(dt, { to: shot === 'shop' ? 0 : SPOT.h, push: 2.4, top: 1.5 });
       return;
     }
-    // Starts up while the shutter rises, then drives off
-    const rolling = m.t > 0 && m.t < 1;
-    this.engine.update(dt, { speed: rolling ? 9 : 0, gas: rolling ? 0.75 : Math.sin(this.time * 7) > 0.2 ? 0.55 : 0, volume: 0.3 * (m.leaving ? clamp(1.5 - m.t * 1.3, 0, 1) : 1) });
     this.doorTo = 1;
-    if (this.lift > 0.02 || this.door < 0.75) return;
-    if (m.leaving) {
-      m.t += dt / 1.35;
-      this.drive(m.t, dt, true);
-      if (m.t > 0.92) m.done();
-      if (m.t >= 1) this.slot.visible = false;
+    const ready = ride.motor === 'on' && this.lift < 0.02;
+    if (m.done) {
+      // Straight out past the camera, or through the door when it faces that way
+      const h = wrap(ride.slot.rotation.y);
+      if (!ride.route) {
+        const fine = m.aim === undefined && h > -0.15 && h < 0.95;
+        m.aim ??= fine ? h : Math.abs(h) > 2 ? Math.PI : 0.55;
+        if (!this.turnTable(dt, { to: m.aim }) || !ready || (m.aim === Math.PI && this.door < 0.4)) return;
+        ride.go(m.aim === Math.PI ? WAY_OUT : new Route(0, 0, h, [[12]]), { top: 13, push: 8.5 });
+      } else if (ride.s > 10.5) m.done();
+      if (ride.arrived) ride.slot.visible = false;
       return;
     }
-    if (!m.swapped) {
-      m.t += dt / 0.75;
-      this.drive(m.t, dt, true);
-      if (m.t >= 1) {
-        this.place(this.key);
-        m.swapped = true;
-        m.t = 1;
+    if (!m.out) {
+      if (this.want === ride.key) {
+        // Changed their mind before the car had moved
+        ride.stopIn = 0.5;
+        ride.hpTo = this.wantHp;
+        this.motion = null;
+        this.show(this.shot);
+        return;
+      }
+      // The plate brings the nearer end to the door; the car leaves forwards or in reverse
+      const back = Math.abs(wrap(ride.slot.rotation.y)) < Math.PI / 2;
+      if (!this.turnTable(dt, { to: back ? 0 : Math.PI }) || !ready || this.door < 0.4) return;
+      ride.go(WAY_OUT, { back, top: back ? 7.6 : 9.5, push: back ? 6.5 : 8 });
+      m.out = true;
+      this.guest = ride;
+      return;
+    }
+    if (this.guest === ride) {
+      // The next car waits outside until there is room; the same car must be gone first
+      if (ride.arrived || (ride.s > GAP && this.want !== ride.key)) {
+        this.enter(this.want);
+        this.ride.running();
+        this.ride.go(WAY_IN, { top: 9, brake: 7, stop: true });
       }
       return;
     }
-    m.t -= dt / 0.95;
-    this.drive(m.t, dt, false);
-    if (m.t <= 0) {
-      this.motion = null;
-      this.show(this.shot);
+    if (this.guest?.arrived) {
+      this.guest.dispose();
+      this.guest = null;
     }
+    if (!ride.arrived) return;
+    this.deckTurn = this.hoist.rotation.y - ride.slot.rotation.y;
+    this.guest?.dispose();
+    this.guest = null;
+    this.motion = null;
+    this.fresh = true;
+    if (this.want !== ride.key) this.swap();
+    else this.show(this.shot);
+  }
+
+  // Shutter and hoist run up to speed and stop with a clank; the sound follows the movement
+  machines(dt) {
+    const { sounds } = this;
+    const run = (at, to, v, up, down, push) => {
+      const gap = to - at;
+      const goal = Math.abs(gap) < 0.002 ? 0 : clamp(gap * 9, -down, up);
+      return v + clamp(goal - v, -push * dt, push * dt);
+    };
+    const halt = (name, was, now, gap, volume) => {
+      if (Math.abs(was) > 0.1 && Math.abs(now) <= 0.1 && Math.abs(gap) < 0.05) play(name, volume);
+    };
+    const { doorV, liftV } = this;
+    this.doorV = run(this.door, this.doorTo, doorV, 0.86, 0.7, 4);
+    this.door = clamp(this.door + this.doorV * dt, 0, 1);
+    halt('clank', doorV, this.doorV, this.doorTo - this.door, this.doorTo === 1 || this.doorTo < 0.3 ? 0.55 : 0.25);
+    this.liftV = run(this.lift, this.liftTo, liftV, 0.72, 0.95, 3);
+    this.lift = clamp(this.lift + this.liftV * dt, 0, 1);
+    halt('clank', liftV, this.liftV, this.liftTo - this.lift, 0.4);
+
+    const [door, up] = [Math.abs(this.doorV), Math.max(0, this.liftV)];
+    sounds.door.set(door > 0.04 ? 0.05 + door * 0.1 : 0, { rate: 0.72 + door * 0.36, soft: 0.05 });
+    sounds.hoist.set(up > 0.04 ? 0.1 : 0, { rate: 0.86 + up * 0.2, soft: 0.07 });
+    sounds.valve.set(this.liftV < -0.04 ? 0.045 : 0, { rate: 0.8, cut: 3200, soft: 0.09 });
+    const spin = Math.abs(this.spin);
+    sounds.table.set(spin > 0.02 ? 0.03 + spin * 0.045 : 0, { rate: 0.78 + spin * 0.22, soft: 0.12 });
+    this.hum.set(0.05, { soft: 0.4 });
+  }
+
+  // Showroom light for the dealer: a brighter lamp on the car, a dim room, a glowing edge
+  light(dt) {
+    const show = this.shot === 'dealer' ? 1 : 0;
+    this.glamour += clamp(show - this.glamour, -dt * 1.4, dt * 1.1);
+    const g = ease(this.glamour);
+    this.lamp.intensity = 210 + g * 150;
+    this.sky.intensity = 0.42 - g * 0.12;
+    this.scene.environmentIntensity = 0.34 + g * 0.1;
+    this.strip.material.color.setRGB(0.1 + g * 2.1, 0.09 + g * 1.5, 0.07 + g * 0.85);
+    this.shine.material.opacity = g * 0.36 * (1 - this.lift);
+    this.sun.intensity = 90 + this.door * 420;
+    const lamps = this.cars.flatMap((r) => r.model.lamps.filter((l) => l.intensity > 0).map((l, i) => ({ l, r, i }))).sort((a, b) => a.i - b.i);
+    this.beams.forEach((beam, n) => {
+      const { l, r } = lamps[n] ?? {};
+      beam.intensity = l ? l.intensity * r.lit * (r.slot.visible ? 1 : 0) : 0;
+      if (!l) return;
+      beam.color.copy(l.color);
+      beam.distance = l.distance;
+      beam.decay = l.decay;
+      r.slot.localToWorld(beam.position.copy(l.at));
+    });
   }
 
   runJob(dt) {
@@ -460,7 +583,6 @@ export class Garage {
     j.t += dt;
     j.wait -= dt;
     const { fx } = this;
-    const y = this.slot.position.y;
     const world = (x, h, z) => this.slot.localToWorld(new THREE.Vector3(x, h, z));
     if (j.part === 'tire') {
       // One corner after the other
@@ -492,26 +614,21 @@ export class Garage {
       fx.dust(at.x, at.y + 0.2, at.z, 0.3, '#cfc8be', [rnd(0.4), 1, rnd(0.4)], 0.25, 1.4);
       fx.flash(at.x, at.y + 0.6, at.z + 0.6, 16 + Math.random() * 16, 0.09, blue ? 0x9ed4ff : 0xffb060);
     }
-    if (j.part === 'engine') this.car.position.set(rnd(0.02), rnd(0.02), 0);
-    this.gun.visible = false;
+    if (j.part === 'engine') this.ride.car.position.set(rnd(0.02), rnd(0.02), 0);
     if (j.t > 1.6) {
-      this.car.position.set(0, 0, 0);
+      this.ride.car.position.set(0, 0, 0);
       if (j.part === 'engine') for (let i = 0; i < 10; i += 1) fx.soot(...world(rnd(0.6), 0.9, -1.9).toArray(), 0.4, '#6b645c', 0.5);
       this.job = null;
     }
-    return y;
   }
 
   update(dt) {
     this.time += dt;
     const { time: t, fx } = this;
-    this.moveCar(dt);
-    // Hoist and shutter creep towards their targets
-    this.lift += clamp(this.liftTo - this.lift, -dt * 1.1, dt * 0.8);
-    this.door += clamp(this.doorTo - this.door, -dt * 0.9, dt * 1.5);
-    const up = ease(this.lift);
-    const high = up * 1.25;
-    if (!this.motion) this.slot.position.set(SPOT.x, DECK + high, SPOT.z);
+    this.moveCars(dt);
+    this.machines(dt);
+    this.warmUp(dt);
+    const high = ease(this.lift) * 1.25;
     this.deck.position.y = 0.05 + high;
     for (const leg of this.legs) {
       leg.visible = high > 0.04;
@@ -519,21 +636,17 @@ export class Garage {
       leg.rotation.x = leg.userData.lean * Math.asin(Math.min(1, high / 3.2));
     }
     this.shutter.position.y = this.door * 4.3;
-    this.sun.intensity = 90 + this.door * 420;
-
-    // The dealer turns the car; elsewhere it eases back to its parking angle, straight on the lift
-    if (!this.motion) {
-      const slow = this.still ? 0 : dt;
-      if (this.shot === 'dealer') this.slot.rotation.y += slow * 0.42;
-      else {
-        const want = this.shot === 'shop' ? 0 : SPOT.h;
-        const gap = Math.atan2(Math.sin(want - this.slot.rotation.y), Math.cos(want - this.slot.rotation.y));
-        this.slot.rotation.y += gap * (1 - Math.exp(-dt * 4));
-      }
+    if (!this.ride.route && this.ride !== this.guest) {
+      this.slot.position.y = DECK + high;
+      this.hoist.rotation.y = this.slot.rotation.y + (this.deckTurn ?? 0);
     }
-    if (!this.motion) this.hoist.rotation.y = this.slot.rotation.y;
+    const { still } = this;
+    const glow = ['title', 'race', 'result'].includes(this.shot);
+    // Whoever still waits for another car sees this one arrive faster
+    const hurry = this.motion?.out && this.want !== this.ride.key ? 1.5 : 1;
+    for (const r of this.cars) r.update(dt * hurry, { glow: glow && r === this.ride, still });
+    this.light(dt);
     this.runJob(dt);
-    this.condition(dt);
 
     if (!this.still) {
       this.fan.rotation.y = t * 3.4;
@@ -557,13 +670,15 @@ export class Garage {
   }
 
   moveCamera(dt) {
-    const to = SHOTS[this.motion ? (this.motion.leaving ? 'race' : 'dealer') : this.shot];
+    const to = SHOTS[this.motion ? (this.motion.done ? 'race' : 'dealer') : this.shot];
     const k = this.still ? 1 : 1 - Math.exp(-dt * 3.2);
     const pull = this.pull ?? 1;
     const sway = this.still ? 0 : 0.1;
     const want = new THREE.Vector3(...to.eye);
     const aim = new THREE.Vector3(...to.aim);
     want.sub(aim);
+    // Follows a driving car a little
+    if (this.motion && !this.still) aim.z += clamp(this.ride.slot.position.z, -9, 4) * 0.09;
     // On tall screens the camera steps back; it stays near the middle so the side walls never cut in
     if (!this.wide && this.shot !== 'market') want.set(want.x * 0.5, want.y, want.z * 1.12);
     want.multiplyScalar(this.shot === 'market' ? Math.min(pull, 1.5) : pull).add(aim);

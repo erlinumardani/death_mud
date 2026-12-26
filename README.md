@@ -51,7 +51,7 @@ Kode game ada di `src/game/`:
 - Tampilan balapan: `raceView.js`, `world.js` (suasana tiap trek), `ground.js` (permukaan tanah), `props.js` (bangunan dan papan nama), `loose.js` (benda yang bisa terpental), `effects.js` (api, asap, debu, percikan), `vehicles.js` (versi ringan model 3D dan letak bagian yang bisa lepas), `wear.js` (penyok, goresan, kaca retak, jelaga)
 - Suara: `synth.js` (membuat semua suara lewat perhitungan, tanpa berkas rekaman), `audio.js` (pemutar, gema, mesin dengan girboks), `raceSound.js` (kejadian balapan ke suara)
 - Kendali: `controls.js` (keyboard dan gamepad layar), `gamepad.js` (gamepad fisik dan gerak sorotan di menu)
-- Garasi dan antarmuka: `garage.js`, `menu.js`, `hud.js`, `icons.js`, `main.js`
+- Garasi dan antarmuka: `garage.js`, `ride.js` (cara mobil menyala, berbelok, mengerem, dan mengayun di garasi), `menu.js`, `hud.js`, `icons.js`, `main.js`
 
 File baru harus ditambahkan ke daftar `modules` di `game.html`.
 

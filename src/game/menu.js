@@ -348,7 +348,7 @@ export class Menu {
       race: () => hooks.race(this.cards[this.pick]),
       repair: () => deal(repair(c), 'repair'), upgrade: () => deal(buyUpgrade(c, arg), arg), extra: () => deal(buyExtra(c, arg)),
       fix: () => { const ok = repair(c); this.pick = 0; this.tab = 'shop'; deal(ok, 'repair'); },
-      buy: () => deal(buyCar(c, arg)), loan: () => deal(takeLoan(c)), repay: () => deal(repayLoan(c)),
+      buy: () => deal(buyCar(c, arg), 'sold'), loan: () => deal(takeLoan(c)), repay: () => deal(repayLoan(c)),
     };
     actions[name]?.();
   }
