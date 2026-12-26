@@ -1,6 +1,7 @@
 // Race input: keyboard, the on-screen gamepad of phones, and real gamepads
 import { SUPPLY, icon, supplyIcon } from './icons.js';
 import { Gamepads, shape } from './gamepad.js';
+import { canFill } from './fullscreen.js';
 
 const KEYS = {
   ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
@@ -11,7 +12,7 @@ const REACH = 46; // thumb travel for full lock, in pixels
 const page = document.documentElement.classList;
 
 export class Controls {
-  // on: { pause(), lost() }: lost runs when the gamepad in use goes away
+  // on: { pause(), full(), lost() }: lost runs when the gamepad in use goes away
   constructor(touchEl, on) {
     this.held = new Set();
     this.active = false;
@@ -52,11 +53,12 @@ export class Controls {
   build() {
     const button = (act, kind, label) => `<button data-act="${act}" class="${act}" style="--c:${SUPPLY[kind].color}" aria-label="${label}">${icon(supplyIcon(kind))}<span data-count="${kind}"></span></button>`;
     this.touchEl.innerHTML = `
-      <div class="tools"><button class="pause-btn">Jeda</button><button class="pad-btn">${icon('pad')}<b>Tampilkan tombol</b></button></div>
+      <div class="tools"><button class="pause-btn">Jeda</button><button class="pad-btn">${icon('pad')}<b>Tampilkan tombol</b></button>${canFill ? `<button class="full-btn" aria-label="Layar penuh">${icon('full')}${icon('window')}</button>` : ''}</div>
       <div class="zone" aria-label="Stik kemudi"><div class="stick"><i></i></div></div>
       <div class="arms"><button data-act="brake" class="brake">Rem</button>${button('turbo', 'turbo', 'Turbo')}${button('missile', 'missile', 'Rudal')}${button('mine', 'mines', 'Ranjau')}${button('fire', 'ammo', 'Tembak')}</div>`;
     this.touchEl.addEventListener('contextmenu', (e) => e.preventDefault());
     this.touchEl.querySelector('.pause-btn').addEventListener('click', () => this.on.pause());
+    this.touchEl.querySelector('.full-btn')?.addEventListener('click', () => this.on.full());
     this.padButton = this.touchEl.querySelector('.pad-btn');
     this.padButton.addEventListener('click', () => this.togglePad());
     for (const b of this.touchEl.querySelectorAll('[data-act]')) {

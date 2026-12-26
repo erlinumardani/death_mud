@@ -14,6 +14,7 @@ import { PAUSE, RESPAWN } from './gamepad.js';
 import { Menu } from './menu.js';
 import { SUPPLY } from './icons.js';
 import { RaceSound } from './raceSound.js';
+import { onFull, toggleFull } from './fullscreen.js';
 import { isMuted, play, setMuted, startAudio } from './audio.js';
 
 const SAVE_KEY = 'lumpur-maut-karier';
@@ -58,8 +59,10 @@ function save() {
   }
 }
 
+const fill = async () => { if (!await toggleFull()) play('deny'); };
 const controls = new Controls(document.getElementById('touch'), {
   pause: () => setPaused(true),
+  full: fill,
   lost: () => { if (mode === 'race') setPaused(true); },
 });
 const menu = new Menu(document.getElementById('menu'), {
@@ -84,6 +87,7 @@ const menu = new Menu(document.getElementById('menu'), {
   unpause: () => setPaused(false),
   togglePad: () => controls.togglePad(),
   padShown: () => (controls.touch ? controls.padShown : null),
+  full: fill,
   respawn() {
     setPaused(false);
     respawnPlayer();
@@ -238,6 +242,7 @@ resize();
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyN') setMuted(!isMuted());
+  if (e.code === 'KeyL' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) fill();
   if (mode === 'leaving') return;
   if (!session) return;
   if (e.code === 'KeyP' || e.code === 'Escape') setPaused(mode === 'race');
@@ -245,6 +250,13 @@ addEventListener('keydown', (e) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'race') setPaused(true);
+});
+
+onFull((full, asked) => {
+  document.documentElement.classList.toggle('full', full);
+  for (const b of document.querySelectorAll('.full-btn')) b.setAttribute('aria-pressed', full);
+  // Esc and the back gesture leave full screen before the game hears of them; the race waits
+  if (!full && !asked && mode === 'race') setPaused(true);
 });
 
 function readGamepad(dt) {

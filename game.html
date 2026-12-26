@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Lumpur Maut — Balap Tempur Offroad</title>
+  <!-- Opened from a phone's home screen, the game runs without the browser's bars -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Lumpur Maut" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="theme-color" content="#15100c" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;900&family=Shrikhand&display=swap" />
   <script>
@@ -14,7 +20,7 @@
       const v = location.protocol === 'https:' ? '' : `?v=${Date.now()}`;
       const modules = [
         'batCar', 'carBody', 'chassisAndWheels', 'crawlerChassis', 'crawlers', 'materials', 'monsterTruck', 'shapes',
-        'game/audio', 'game/career', 'game/cars', 'game/controls', 'game/damage', 'game/effects', 'game/gamepad', 'game/garage', 'game/ground', 'game/hud', 'game/icons',
+        'game/audio', 'game/career', 'game/cars', 'game/controls', 'game/damage', 'game/effects', 'game/fullscreen', 'game/gamepad', 'game/garage', 'game/ground', 'game/hud', 'game/icons',
         'game/loose', 'game/main', 'game/menu', 'game/props', 'game/race', 'game/raceSound', 'game/raceView', 'game/ride', 'game/synth', 'game/tracks', 'game/vehicles',
         'game/wear', 'game/world',
       ];

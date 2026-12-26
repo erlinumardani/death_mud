@@ -8,6 +8,7 @@ import {
 import { isMuted, play } from './audio.js';
 import { STAGES, stageOf } from './damage.js';
 import { icon } from './icons.js';
+import { canFill, isFull, needsHomeScreen } from './fullscreen.js';
 import { MENU, firstChoice, neighbour } from './gamepad.js';
 
 export const money = (n) => `$${Math.round(n).toLocaleString('id-ID')}`;
@@ -17,8 +18,11 @@ const TABS = { race: 'Balapan', shop: 'Bengkel', dealer: 'Dealer', market: 'Pasa
 const KEYS_HELP = [
   ['↑ ↓ ← →', 'Gas, rem, belok', 'drive'], ['Spasi', 'Tembak', 'a'], ['Q', 'Rudal', 'x'], ['E', 'Ranjau', 'y'], ['Shift', 'Turbo', 'b'],
   ['R', 'Kembali ke jalur', 'select'], ['P', 'Jeda', 'start'], ['N', 'Suara'],
+  ...(canFill ? [['L', 'Layar penuh']] : []),
 ];
 const keysHtml = () => `<dl class="keys">${KEYS_HELP.map(([k, v, pad]) => `<div${pad ? '' : ' class="no-pad"'}><dt><kbd${pad ? ` data-pad="${pad}"` : ''}>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl>`;
+// Two faces, one button: the page's styles show the one that fits
+const fullHtml = (text) => (canFill ? `<button class="flat full-btn" data-do="full" aria-label="Layar penuh" aria-pressed="${isFull()}" title="Layar penuh">${icon('full')}${icon('window')}${text ? '<b>Layar penuh</b><b>Keluar dari layar penuh</b>' : ''}</button>` : '');
 const rosette = `<svg class="rosette" viewBox="-50 -50 100 100" aria-hidden="true">${Array.from({ length: 8 }, (_, i) => `<ellipse rx="10" ry="21" cy="-25" transform="rotate(${i * 45})"/>`).join('')}<circle r="11"/></svg>`;
 
 const outlines = {};
@@ -36,7 +40,7 @@ const terrain = (key) => [...new Set(TRACKS[key].features.map((f) => f.type))].f
 
 export class Menu {
   // hooks: { start(name, difficulty), resume(), unpause(), respawn(), quit(), title(), career(), race(offer), save(), mute(),
-  //          stage(shot), showCar(key), work(part), togglePad(), padShown() }
+  //          stage(shot), showCar(key), work(part), togglePad(), padShown(), full() }
   constructor(el, hooks) {
     this.el = el;
     this.hooks = hooks;
@@ -140,7 +144,8 @@ export class Menu {
         ${saved ? `<button class="go resume" data-do="resume"><b>Lanjutkan</b><small>${esc(saved.name)}, peringkat ${playerRank(saved)}, ${money(saved.cash)}</small></button>
           <details><summary>Karier baru</summary>${form}</details>` : form}
         ${keysHtml()}
-        <a href="./index.html">Lihat koleksi model 3D</a>
+        ${needsHomeScreen ? '<p class="hint">Mau layar penuh di iPhone? Buka menu Bagikan, lalu tambahkan game ini ke Layar Utama.</p>' : ''}
+        <div class="links">${fullHtml(true)}<a href="./index.html">Lihat koleksi model 3D</a></div>
       </section>`);
   }
 
@@ -158,6 +163,7 @@ export class Menu {
         <div class="cash"><strong>${money(career.cash)}</strong><span>${career.loan ? `Utang ${money(LOAN.repay)}, ${career.loan.races} lomba lagi` : `Lomba ke-${career.round}`}</span></div>
         <div class="body ${hp < 50 ? 'low' : ''}"><strong>${CARS[career.car].name}</strong><i role="img" aria-label="Bodi ${hp}%"><u style="width:${hp}%"></u></i><span>Bodi ${hp}%, ${STAGES[stageOf(hp)].name.toLowerCase()}</span></div>
         <button class="flat" data-do="mute" aria-label="${isMuted() ? 'Nyalakan suara' : 'Matikan suara'}">${isMuted() ? 'Bisu' : 'Suara'}</button>
+        ${fullHtml(false)}
         <button class="flat" data-do="title">Menu</button>
       </header>
       <nav aria-label="Garasi">${Object.entries(TABS).map(([k, v]) => `<button data-do="tab" data-arg="${k}" ${k === tab ? 'aria-current="page"' : ''}>${v}</button>`).join('')}</nav>
@@ -321,6 +327,7 @@ export class Menu {
       <button class="go" data-do="unpause">Lanjut balapan</button>
       <button data-do="respawn">Kembali ke jalur</button>
       <button data-do="mute">${isMuted() ? 'Nyalakan suara' : 'Matikan suara'}</button>
+      ${fullHtml(true)}
       ${this.hooks.padShown() === null ? '' : `<button data-do="pad">${this.hooks.padShown() ? 'Sembunyikan' : 'Tampilkan'} tombol layar</button>`}
       <button class="quit" data-do="quit">Menyerah, mobil dianggap hancur</button>
       ${keysHtml()}</section>`);
@@ -342,6 +349,7 @@ export class Menu {
       garage: () => { this.pick = 0; this.garage(hooks.career(), 'race'); },
       mute: () => { hooks.mute(); if (this.el.className === 'pause') this.pause(); else this.garage(c); },
       pad: () => { hooks.togglePad(); this.pause(); },
+      full: () => hooks.full(),
       tab: () => { this.browse = c.car; play('click'); this.garage(c, arg); this.el.querySelector('.panel').scrollTop = 0; this.el.querySelector('.table .me')?.scrollIntoView({ block: 'center' }); },
       browse: () => { this.browse = arg; play('click'); this.garage(c); },
       pick: () => { this.pick = Number(arg); play('click'); this.garage(c); },
