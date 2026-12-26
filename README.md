@@ -110,6 +110,8 @@ rc-spray-jet-3d/
 
 Situs ini statis, jadi tidak ada langkah build. Pengaturannya ada di `vercel.json`.
 
+Repo ini tertaut ke proyek Vercel `death-mud`: setiap push ke `main` langsung terbit, sedangkan push ke branch lain menghasilkan situs pratinjau. Untuk menerbitkan secara manual:
+
 ```bash
 npx vercel --prod
 ```
