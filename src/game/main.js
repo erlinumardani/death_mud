@@ -1,0 +1,295 @@
+// Game shell: switches between garage and race, runs the loop, saves the career
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { TIERS, makeEntrants, newCareer, settleRace, sloganOf } from './career.js';
+import { CAR_KEYS } from './cars.js';
+import { TRACKS, buildTrack } from './tracks.js';
+import { DT, Race } from './race.js';
+import { createRaceCar } from './vehicles.js';
+import { Garage } from './garage.js';
+import { RaceView } from './raceView.js';
+import { Hud } from './hud.js';
+import { Controls } from './controls.js';
+import { PAUSE, RESPAWN } from './gamepad.js';
+import { Menu } from './menu.js';
+import { SUPPLY } from './icons.js';
+import { RaceSound } from './raceSound.js';
+import { isMuted, play, setMuted, startAudio } from './audio.js';
+
+const SAVE_KEY = 'lumpur-maut-karier';
+const canvas = document.getElementById('view');
+const loading = document.getElementById('loading');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+
+// Signs are painted with the page fonts; a slow connection must not hold up the race
+const fonts = Promise.race([
+  Promise.all(['40px Shrikhand', '700 40px "Saira Condensed"', '900 40px "Saira Condensed"'].map((f) => document.fonts.load(f))).catch(() => {}),
+  new Promise((done) => { setTimeout(done, 3000); }),
+]);
+
+await fonts;
+const garage = new Garage(renderer, environment);
+
+/* ---------- state ---------- */
+
+let career = load();
+let mode = 'menu'; // menu | race | paused
+let session = null; // { offer, race, view, hud, sound }
+
+function load() {
+  try {
+    const c = JSON.parse(localStorage.getItem(SAVE_KEY));
+    return c?.version === 1 && CAR_KEYS.includes(c.car) ? c : null;
+  } catch {
+    return null;
+  }
+}
+function save() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(career));
+  } catch {
+    // Private windows may refuse storage; the game still runs
+  }
+}
+
+const controls = new Controls(document.getElementById('touch'), {
+  pause: () => setPaused(true),
+  lost: () => { if (mode === 'race') setPaused(true); },
+});
+const menu = new Menu(document.getElementById('menu'), {
+  start(name, difficulty) {
+    startAudio();
+    career = newCareer(name, difficulty);
+    save();
+    menu.garage(career, 'race');
+  },
+  resume() {
+    startAudio();
+    menu.garage(career, 'race');
+  },
+  career: () => career,
+  title: () => menu.title(career),
+  race: startRace,
+  save,
+  stage: (shot) => garage.show(shot),
+  showCar: (key, hp) => garage.park(key, hp),
+  work: (part) => garage.work(part),
+  mute: () => setMuted(!isMuted()),
+  unpause: () => setPaused(false),
+  togglePad: () => controls.togglePad(),
+  padShown: () => (controls.touch ? controls.padShown : null),
+  respawn() {
+    setPaused(false);
+    respawnPlayer();
+  },
+  quit() {
+    const { race } = session;
+    race.player.finished = false;
+    race.player.hp = 0.01;
+    race.damage(race.player, 99, null);
+    finishRace();
+  },
+});
+
+const nextFrame = () => new Promise((done) => {
+  // A timer backs up the frame callback, which stops in hidden tabs
+  const t = setTimeout(done, 120);
+  requestAnimationFrame(() => { clearTimeout(t); setTimeout(done, 0); });
+});
+
+async function startRace(offer) {
+  if (mode !== 'menu') return;
+  mode = 'leaving';
+  startAudio();
+  menu.hide();
+  await garage.leave();
+  const entrants = makeEntrants(career, offer);
+  const toughest = entrants.filter((e) => !e.player).sort((x, y) => y.skill - x.skill)[0];
+  loading.innerHTML = '<p></p><b></b><q></q><small></small>';
+  const [tier, name, quote, by] = loading.children;
+  tier.textContent = TIERS[offer.tier].name;
+  name.textContent = TRACKS[offer.track].name;
+  quote.textContent = sloganOf(toughest.id);
+  by.textContent = `di bak ${toughest.name}`;
+  loading.hidden = false;
+  await nextFrame();
+  // One car model per frame keeps the page responsive
+  for (const key of new Set(entrants.map((e) => e.car))) {
+    createRaceCar(key);
+    await nextFrame();
+  }
+  const race = new Race({ track: buildTrack(offer.track), entrants, laps: TIERS[offer.tier].laps });
+  const view = new RaceView(renderer, environment, race);
+  const hud = new Hud(document.getElementById('hud'), race, {
+    track: race.track.name, haze: view.theme.haze, tips: career.round <= 2 && !controls.touch,
+  });
+  garage.hush();
+  session = { offer, race, view, hud, sound: new RaceSound(race, view) };
+  renderer.compile(view.scene, view.camera);
+  loading.hidden = true;
+  controls.enable(true);
+  mode = 'race';
+  lag = 0;
+  slow = 0;
+}
+
+function setPaused(on) {
+  if (!session || (mode !== 'race' && mode !== 'paused')) return;
+  mode = on ? 'paused' : 'race';
+  controls.enable(!on);
+  if (on) {
+    session.sound.hush();
+    menu.pause();
+  } else menu.hide();
+}
+
+function respawnPlayer() {
+  const { race } = session;
+  const p = race.player;
+  if (mode === 'race' && race.countdown <= 0 && !p.dead && !p.finished) race.respawn(p);
+}
+
+function finishRace() {
+  const { offer, race, view, hud, sound } = session;
+  const p = race.player;
+  race.rank();
+  controls.enable(false);
+  sound.dispose();
+  hud.close();
+  const report = settleRace(career, offer, {
+    order: race.order.map((c) => c.id), wrecked: p.dead, hp: p.hp, cash: p.cash, kills: p.kills,
+  });
+  save();
+  // Whoever is still firing at the finish must not skip the result
+  controls.gamepads.swallow(700);
+  fitResolution(1);
+  play(p.dead || p.place > 2 ? 'lose' : 'win');
+  view.dispose();
+  session = null;
+  mode = 'menu';
+  garage.back();
+  garage.park(career.car, career.hp, true);
+  menu.result(career, report, race.order);
+}
+
+/* ---------- race events ---------- */
+
+const PICKUP_NOTE = { ammo: 'Peluru', missile: '+1 rudal', turbo: 'Turbo', repair: 'Bodi diperbaiki', cash: '+$60', mines: 'Ranjau' };
+
+function handleEvents() {
+  const { race, view, hud, sound } = session;
+  for (const e of race.events) {
+    view.handle(e);
+    sound.handle(e);
+    if (e.type === 'count') {
+      hud.big(e.n > 0 ? e.n : 'Gas!', e.n > 0 ? 'count' : 'count go');
+    } else if (e.type === 'lap' && e.car.player) {
+      hud.big(e.lap === race.laps ? 'Putaran terakhir' : `Putaran ${e.lap}`);
+    } else if (e.type === 'finish') {
+      if (e.car.player) hud.big(e.place === 1 ? 'Juara!' : `Finis ke-${e.place}`, 'go');
+      else hud.feed(`${e.car.name} finis ke-${e.place}`);
+    } else if (e.type === 'wreck') {
+      if (e.car.player) hud.big('Hancur!', 'bad');
+      else if (e.killer?.player) hud.big(`${e.car.name} hancur!`, 'go');
+      hud.feed(e.killer ? `${e.killer.name} menghancurkan ${e.car.name}` : `${e.car.name} hancur`, e.killer?.color);
+    } else if (e.type === 'pickup') {
+      if (e.car.player) hud.feed(PICKUP_NOTE[e.kind], SUPPLY[e.kind].color);
+    } else if (e.type === 'break' && e.car.player) {
+      hud.damaged(e.stage);
+    }
+  }
+  race.events.length = 0;
+}
+
+/* ---------- loop ---------- */
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  garage.resize(innerWidth, innerHeight);
+  session?.view.resize();
+}
+
+// Drops the drawing resolution when a race cannot keep up, instead of letting it stutter
+const FULL = renderer.getPixelRatio();
+let scale = 1;
+let slow = 0;
+function fitResolution(next) {
+  if (next === scale) return;
+  scale = next;
+  renderer.setPixelRatio(FULL * scale);
+  resize();
+}
+function watchSpeed(dt) {
+  slow = Math.max(0, slow + (dt > 0.026 ? dt : -dt * 0.6));
+  if (slow > 1.6 && FULL * scale > 0.8) {
+    slow = 0;
+    fitResolution(scale * 0.8);
+  }
+}
+addEventListener('resize', resize);
+resize();
+
+addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (e.code === 'KeyN') setMuted(!isMuted());
+  if (mode === 'leaving') return;
+  if (!session) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') setPaused(mode === 'race');
+  if (e.code === 'KeyR' && !e.repeat) respawnPlayer();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'race') setPaused(true);
+});
+
+function readGamepad(dt) {
+  const pad = controls.poll();
+  if (mode === 'race') {
+    if (pad.pressed.has(PAUSE)) setPaused(true);
+    else if (pad.pressed.has(RESPAWN)) respawnPlayer();
+  } else if (mode !== 'leaving' && pad.joy) menu.pad(pad, dt);
+}
+
+const clock = new THREE.Clock();
+let lag = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.1);
+  readGamepad(dt);
+  if (session) {
+    const { race, view, hud, sound } = session;
+    if (mode === 'race') {
+      const input = controls.read();
+      lag += dt;
+      while (lag >= DT) {
+        race.step(input);
+        lag -= DT;
+      }
+      handleEvents();
+      view.update(dt, race.countdown > 0 ? 1 : lag / DT);
+      hud.update();
+      sound.update(dt, input);
+      watchSpeed(dt);
+    }
+    view.render();
+    if (race.over) finishRace();
+  } else {
+    garage.update(dt);
+    garage.render();
+  }
+}
+
+garage.park(career?.car ?? 'mn128', career?.hp);
+menu.title(career);
+frame();
+loading.hidden = true;
+
+// Test hook, only with ?debug in the address
+if (new URLSearchParams(location.search).has('debug')) {
+  window.rally = { renderer, controls, menu, garage, get session() { return session; }, get career() { return career; } };
+}

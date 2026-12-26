@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snapzy Mobil RC Spray Jet — Model 3D Three.js</title>
+  <script>
+    // Local servers send no cache rules, so browsers (Safari above all) can pair a new page
+    // with old scripts. A fresh version on every load keeps all files in step there.
+    // The published site (https) lets the browser check each file, so it needs none.
+    // List every file in src/ here.
+    {
+      const v = location.protocol === 'https:' ? '' : `?v=${Date.now()}`;
+      const modules = [
+        'batCar', 'carBody', 'chassisAndWheels', 'crawlerChassis', 'crawlers', 'main',
+        'materials', 'monsterTruck', 'rcController', 'shapes', 'sprayJet',
+      ];
+      const imports = {
+        three: 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
+        'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/',
+      };
+      for (const name of modules) imports[`./src/${name}.js`] = `./src/${name}.js${v}`;
+      document.write(`<link rel="stylesheet" href="./styles.css${v}">`);
+      document.write(`<script type="importmap">${JSON.stringify({ imports })}<\/script>`);
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene-canvas" aria-label="Tampilan 3D Mobil RC Spray Jet"></canvas>
+
+    <!-- Header Badge -->
+    <header class="hud-header">
+      <div class="brand-badge">
+        <span class="brand-logo">S</span>
+        <div class="brand-text">
+          <span class="brand-sub">SNAPZY • BODY ALLOY PREMIUM</span>
+          <h1>Mobil RC Spray Jet 3D</h1>
+        </div>
+        <a class="play-link" href="./game.html">Main game</a>
+      </div>
+      <div class="camera-presets model-picker" role="group" aria-label="Pilih Model">
+        <button type="button" class="cam-btn model-btn active" data-model="spray">Spray Jet</button>
+        <button type="button" class="cam-btn model-btn" data-model="mn128">MN128</button>
+        <button type="button" class="cam-btn model-btn" data-model="mn212">MN212</button>
+        <button type="button" class="cam-btn model-btn" data-model="mn300">MN300</button>
+        <button type="button" class="cam-btn model-btn" data-model="xlh9145">XLH 9145</button>
+        <button type="button" class="cam-btn model-btn" data-model="batman">GPT Mobil Batman</button>
+      </div>
+      <div class="camera-presets" role="group" aria-label="Sudut Kamera">
+        <button type="button" class="cam-btn active" data-cam="hero">3/4 Hero</button>
+        <button type="button" class="cam-btn" data-cam="front">Depan</button>
+        <button type="button" class="cam-btn" data-cam="side">Samping</button>
+        <button type="button" class="cam-btn" data-cam="rear">Spray Jet</button>
+        <button type="button" class="cam-btn" data-cam="top">Atas</button>
+      </div>
+    </header>
+
+    <!-- Controls Dock -->
+    <aside class="hud-controls" aria-label="Kontrol Interaktif">
+      <div class="control-section">
+        <div class="toggle-grid">
+          <button type="button" id="btn-spray" class="ctrl-btn active" aria-pressed="true">
+            <span class="dot dot-pink"></span>
+            Spray Jet LED
+          </button>
+          <button type="button" id="btn-lights" class="ctrl-btn active" aria-pressed="true">
+            <span class="dot dot-blue"></span>
+            Lampu LED
+          </button>
+          <button type="button" id="btn-drive" class="ctrl-btn" aria-pressed="false">
+            <span class="dot dot-gold"></span>
+            Putar Roda
+          </button>
+          <button type="button" id="btn-remote" class="ctrl-btn" aria-pressed="false">
+            <span class="dot dot-red"></span>
+            Remot RC
+          </button>
+          <button type="button" id="btn-autorotate" class="ctrl-btn" aria-pressed="false">
+            <span class="dot dot-white"></span>
+            Auto Putar
+          </button>
+          <button type="button" id="btn-bounce" class="ctrl-btn" aria-pressed="false">
+            <span class="dot dot-green"></span>
+            Tes Suspensi
+          </button>
+        </div>
+      </div>
+
+      <div id="livery-row" class="livery-row" role="group" aria-label="Warna Bodi" hidden>
+        <span>Warna Bodi</span>
+        <button type="button" class="ctrl-btn livery-btn active" data-livery="green" aria-pressed="true">
+          <span class="dot dot-emerald"></span>
+          Hijau
+        </button>
+        <button type="button" class="ctrl-btn livery-btn" data-livery="red" aria-pressed="false">
+          <span class="dot dot-red"></span>
+          Merah
+        </button>
+      </div>
+
+      <div class="slider-row">
+        <label for="steer-slider">
+          <span>Belok Depan</span>
+          <strong id="steer-value">0°</strong>
+        </label>
+        <input id="steer-slider" type="range" min="-28" max="28" value="0" step="1" />
+      </div>
+
+      <p class="hint-text">Seret untuk memutar • Scroll untuk zoom • Klik kanan untuk geser</p>
+    </aside>
+  </div>
+
+  <script type="module">import './src/main.js';</script>
+</body>
+</html>

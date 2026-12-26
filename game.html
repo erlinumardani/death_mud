@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Lumpur Maut — Balap Tempur Offroad</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;900&family=Shrikhand&display=swap" />
+  <script>
+    // Simple local servers send no caching rules, so there every load gets a fresh version (see index.html).
+    // The published site lets the browser check each file and keep what has not changed.
+    // List every file this page uses here.
+    {
+      const v = location.protocol === 'https:' ? '' : `?v=${Date.now()}`;
+      const modules = [
+        'batCar', 'carBody', 'chassisAndWheels', 'crawlerChassis', 'crawlers', 'materials', 'monsterTruck', 'shapes',
+        'game/audio', 'game/career', 'game/cars', 'game/controls', 'game/damage', 'game/effects', 'game/gamepad', 'game/garage', 'game/ground', 'game/hud', 'game/icons',
+        'game/loose', 'game/main', 'game/menu', 'game/props', 'game/race', 'game/raceSound', 'game/raceView', 'game/synth', 'game/tracks', 'game/vehicles',
+        'game/wear', 'game/world',
+      ];
+      const imports = {
+        three: 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
+        'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/',
+      };
+      for (const name of modules) imports[`./src/${name}.js`] = `./src/${name}.js${v}`;
+      document.write(`<link rel="stylesheet" href="./game.css${v}">`);
+      document.write(`<script type="importmap">${JSON.stringify({ imports })}<\/script>`);
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view" aria-label="Arena balap"></canvas>
+  <div id="hud" hidden></div>
+  <div id="touch" hidden></div>
+  <main id="menu"></main>
+  <div id="loading" role="status"><b>Lumpur Maut</b><small>Membuka bengkel</small></div>
+  <script type="module">import './src/game/main.js';</script>
+</body>
+</html>
