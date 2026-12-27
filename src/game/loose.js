@@ -39,14 +39,17 @@ export class LooseProps {
       if (speed < 2 || c.y > 1.6) continue;
       for (const o of this.items) {
         if (o.gone || o.y > 2.2) continue;
-        const dx = o.x - c.x;
-        const dz = o.z - c.z;
+        // From the nearest point of the car's centre line, so that bumpers count too
+        const along = Math.max(-1.05, Math.min(1.05, (o.x - c.x) * Math.sin(c.h) + (o.z - c.z) * Math.cos(c.h)));
+        const dx = o.x - c.x - Math.sin(c.h) * along;
+        const dz = o.z - c.z - Math.cos(c.h) * along;
         const d = Math.hypot(dx, dz);
         if (d > 1.55 + o.r) continue;
-        if (o.kind === 'crate' && speed > 13) {
+        // Crates break at any speed: one that slides along would look like a supply nobody can pick up
+        if (o.kind === 'crate') {
           o.gone = true;
           this.onHit?.(o, speed);
-          this.fx.splinters(o.x, o.y, o.z, c.vx * 0.7, c.vz * 0.7, ['#8d8f5c', '#6b6d42', '#a8a872']);
+          this.fx.splinters(o.x, o.y, o.z, c.vx * 0.7, c.vz * 0.7, ['#8a6742', '#6a4c30', '#a98457']);
           this.fx.dust(o.x, 0.6, o.z, 1.4, '#cdbb98');
           this.write(o);
           continue;

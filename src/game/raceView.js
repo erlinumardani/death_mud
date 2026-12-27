@@ -26,7 +26,7 @@ function painted(w, h, draw) {
 }
 
 const supplies = {};
-// Shared per kind: a closed crate and the bare item inside it
+// Shared per kind: the crate on the track and the bare item that falls out of a wreck
 function supplyLook(kind) {
   if (supplies[kind]) return supplies[kind];
   const { color } = SUPPLY[kind];
@@ -300,7 +300,7 @@ export class RaceView {
       this.puff(e.car, 10, 6);
     } else if (e.type === 'restock') {
       const item = this.items.get(e.pickup);
-      if (item) item.since = this.time;
+      if (item) Object.assign(item, { since: this.time, landed: false });
     }
   }
 
@@ -714,55 +714,58 @@ export class RaceView {
 
   /* ----- world in motion ----- */
 
-  // Supplies come and go: wrecks drop loot, crates are shot open
+  // Supplies come and go: crates by the clock, loot with every wreck
   syncItems() {
     const { race, items, scene } = this;
     for (const p of race.pickups) {
       let item = items.get(p);
       if (!item) {
         const look = supplyLook(p.kind);
-        const crate = new THREE.Mesh(look.crateGeo, look.crateMat);
-        const coin = new THREE.Mesh(look.coinGeo, look.coinMat);
-        crate.position.set(p.x, p.y + 0.6, p.z);
-        crate.rotation.y = Math.sin(p.s * 7) * 0.4;
-        crate.castShadow = coin.castShadow = crate.receiveShadow = true;
-        scene.add(crate, coin);
-        items.set(p, (item = { crate, coin, look }));
+        const mesh = p.loot ? new THREE.Mesh(look.coinGeo, look.coinMat) : new THREE.Mesh(look.crateGeo, look.crateMat);
+        mesh.position.set(p.x, p.y + 0.6, p.z);
+        mesh.rotation.y = p.loot ? 0 : Math.sin(p.s * 7) * 0.4;
+        mesh.castShadow = true;
+        mesh.receiveShadow = !p.loot;
+        scene.add(mesh);
+        items.set(p, (item = { mesh, look }));
       }
-      // A taken supply is gone; the next crate drops from the sky once its time is up
-      const here = p.wait <= 0 || p.loot;
-      item.crate.visible = here && !p.open;
+      // A taken supply is gone with everything around it; the next crate drops from the sky once its time is up
+      const here = p.loot ? p.ttl > 0 : p.wait <= 0;
+      const { mesh } = item;
+      mesh.visible = here && !(p.loot && p.ttl < 3 && Math.sin(this.time * 22) < 0);
+      if (!here) {
+        item.since = undefined;
+        continue;
+      }
       if (item.since !== undefined) {
         const t = this.time - item.since;
         const fall = Math.max(0, 1 - (t / 0.38) ** 2);
         const hop = t > 0.38 ? Math.max(0, Math.sin((t - 0.38) * 12)) * Math.exp(-(t - 0.38) * 6) : 0;
-        item.crate.position.y = p.y + 0.6 + fall * 9 + hop * 0.7;
-        item.crate.rotation.z = fall * 0.7;
+        mesh.position.y = p.y + 0.6 + fall * 9 + hop * 0.7;
+        mesh.rotation.z = fall * 0.7;
         if (!fall && !item.landed && this.near(p.x, p.z)) {
           item.landed = true;
           for (let i = 0; i < 7; i += 1) this.fx.dust(p.x + rnd(1.6), p.y + 0.2, p.z + rnd(1.6), 1, this.theme.dust, [rnd(6), 1.2, rnd(6)], 0.45, 0.8);
         }
         if (t > 1.2) {
-          item.crate.position.y = p.y + 0.6;
+          mesh.position.y = p.y + 0.6;
           item.since = undefined;
-          item.landed = false;
         }
       }
-      item.coin.visible = here && p.open && !(p.loot && p.ttl < 3 && Math.sin(this.time * 22) < 0);
-      if (item.coin.visible) {
-        item.coin.position.set(p.x, p.y + 1.1 + Math.sin(this.time * 3 + p.s) * 0.18, p.z);
-        item.coin.rotation.set(0.5 + Math.sin(this.time * 2.2 + p.s) * 0.14, 0, Math.sin(this.time * 2.7 + p.s) * 0.2);
+      if (p.loot) {
+        mesh.position.y = p.y + 1.1 + Math.sin(this.time * 3 + p.s) * 0.18;
+        mesh.rotation.set(0.5 + Math.sin(this.time * 2.2 + p.s) * 0.14, 0, Math.sin(this.time * 2.7 + p.s) * 0.2);
       }
-      if (here && this.near(p.x, p.z)) {
+      if (this.near(p.x, p.z)) {
         const [r, g, b] = item.rgb ??= new THREE.Color(item.look.color).convertLinearToSRGB().toArray();
         this.fx.batch.put(p.x, p.y + 0.13, p.z, 4.6 + Math.sin(this.time * 4 + p.s) * 0.5, r, g, b, 0.34, 0, FRAME.glow, 1, -1);
       }
     }
     if (items.size > race.pickups.length) {
       const live = new Set(race.pickups);
-      for (const [p, { crate, coin }] of items) {
+      for (const [p, { mesh }] of items) {
         if (live.has(p)) continue;
-        scene.remove(crate, coin);
+        scene.remove(mesh);
         items.delete(p);
       }
     }

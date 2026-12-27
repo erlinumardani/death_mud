@@ -11,7 +11,7 @@ Buka `http://localhost:4173/game.html`, atau tekan **Main game** di halaman kole
 
 - **Tujuan:** naik dari peringkat 20 ke puncak klasemen, lalu menangkan duel melawan Si Hantu Kawah.
 - **Trek:** lima medan offroad (gurun, rawa, tambang, salju, hutan) dan satu arena duel, masing-masing dengan cuaca, bangunan, dan rintangan sendiri. Ada lumpur, genangan, pasir, es, bebatuan, gundukan, dan lompatan.
-- **Benda di jalur:** peti suplai bisa ditembak atau ditabrak untuk membuka peluru, rudal, ranjau, turbo, perbaikan, atau uang. Drum merah meledak dan bisa menyambar drum di dekatnya. Mobil yang hancur menjatuhkan barang. Item yang sudah diambil menghilang, lalu petinya jatuh lagi dari langit di tempat yang sama setelah 30 detik.
+- **Benda di jalur:** tabrak peti suplai hijau untuk mendapat peluru, rudal, ranjau, turbo, perbaikan, atau uang. Peluru lewat di atasnya. Peti cokelat di pinggir jalan hanya hiasan. Drum merah meledak dan bisa menyambar drum di dekatnya. Mobil yang hancur menjatuhkan barang. Item yang tersentuh mobil mana pun langsung hilang seluruhnya, lalu petinya jatuh lagi dari langit di tempat yang sama setelah 30 detik.
 - **Garasi:** perbaikan, lima jenis upgrade, tukar tambah mobil, pasar gelap, dan rentenir. Saat berangkat, mobil keluar lewat pintu garasi (tekan apa saja untuk melewatinya). Karier tersimpan di browser.
 - **Duel terakhir:** setiap kali kalah, mobil Si Hantu Kawah sedikit melemah di duel berikutnya.
 
@@ -24,7 +24,8 @@ Buka `http://localhost:4173/game.html`, atau tekan **Main game** di halaman kole
 | Turbo | Shift | B atau LB |
 | Kembali ke jalur | R | View |
 | Jeda | P | Menu |
-| Suara | N | – |
+| Semua suara | N | lewat tombolnya di garasi atau layar jeda |
+| Musik | B | lewat tombolnya di menu |
 | Layar penuh | L | lewat tombolnya di menu |
 | Menu garasi | 1 sampai 5, panah, Enter | LB/RB pindah tab, stik atau D-pad memilih, A menekan, B kembali |
 
@@ -33,6 +34,8 @@ Buka `http://localhost:4173/game.html`, atau tekan **Main game** di halaman kole
 **Gamepad fisik** (Xbox, PlayStation, Nintendo, dan lainnya yang dikenali browser) langsung terbaca begitu salah satu tombolnya ditekan. Petunjuk tombol di layar mengikuti mereknya. Di HP, gamepad layar otomatis bersembunyi saat gamepad fisik dipakai. Browser hanya mengizinkan gamepad fisik lewat `https://` atau `localhost`.
 
 **Layar penuh:** tekan `L`, atau tombol bergambar empat sudut di menu utama, garasi, layar jeda, dan (di HP) saat balapan. Keluar dengan Esc atau gerakan kembali saat balapan otomatis menjeda balapan. Safari di iPhone tidak menyediakan layar penuh untuk halaman web, jadi di sana tombolnya tidak muncul. Sebagai gantinya, tambahkan game ke Layar Utama lewat menu Bagikan, lalu buka dari ikonnya.
+
+**Musik:** garasi memakai blues lambat, balapan memakai lagu cepat yang mulai tepat saat aba-aba "Gas!", makin galak di putaran terakhir, dan teredam saat jeda. Tempo dan nadanya sedikit berbeda di tiap trek. Tekan `B` atau tombol bergambar not untuk mematikannya; pilihan itu diingat. Browser baru mengizinkan suara setelah sentuhan atau tombol pertama.
 
 ### Tingkat upgrade
 
@@ -64,7 +67,7 @@ Kode game ada di `src/game/`:
 
 - Aturan main: `race.js` (fisika, senjata, AI), `tracks.js` (bentuk trek), `career.js` (uang dan klasemen), `cars.js` (data mobil), `damage.js` (tahap kerusakan dan bagian yang lepas)
 - Tampilan balapan: `raceView.js`, `world.js` (suasana tiap trek), `ground.js` (permukaan tanah), `props.js` (bangunan dan papan nama), `loose.js` (benda yang bisa terpental), `effects.js` (api, asap, debu, percikan), `vehicles.js` (versi ringan model 3D dan letak bagian yang bisa lepas), `wear.js` (penyok, goresan, kaca retak, jelaga)
-- Suara: `synth.js` (membuat semua suara lewat perhitungan, tanpa berkas rekaman), `audio.js` (pemutar, gema, mesin dengan girboks), `raceSound.js` (kejadian balapan ke suara)
+- Suara: `synth.js` (membuat semua suara lewat perhitungan, tanpa berkas rekaman), `audio.js` (pemutar, gema, mesin dengan girboks), `raceSound.js` (kejadian balapan ke suara), `song.js` (lagu dalam bentuk tablatur beserta alat musiknya), `music.js` (pemutar lagu: urutan, jeda, pergantian)
 - Kendali: `controls.js` (keyboard dan gamepad layar), `gamepad.js` (gamepad fisik dan gerak sorotan di menu), `fullscreen.js` (layar penuh)
 - Garasi: `garage.js` (kamera, pengerjaan, mobil masuk dan keluar), `room.js` (ruangan bengkel dan halaman di luar pintu), `ride.js` (cara mobil menyala, berbelok, mengerem, dan mengayun), `gear.js` (model senjata, peluncur, mesin, ban, dan pelindung per tingkat, dipakai di garasi dan balapan)
 - Antarmuka: `menu.js`, `hud.js`, `icons.js`, `mud.js` (tekstur lumpur dan percikan yang menutup layar saat berangkat), `main.js`

@@ -6,6 +6,7 @@ export const DT = 1 / 60;
 const GRAVITY = 30;
 const CAR_R = 1.4;
 const CAR_OFFSETS = [-1.05, 1.05];
+const ITEM_REACH = CAR_R + 1.15; // from the car's centre line to an item it touches
 const GUN_INTERVAL = 0.11;
 const BULLET_SPEED = 95;
 export const RESPAWN = 30; // seconds until a supply crate stands on the track again
@@ -61,7 +62,7 @@ export class Race {
       const s = ((i + 0.5) / count) * (track.n - 18);
       const lat = [-4.6, 4.6, 0][i % 3];
       const { x, z } = track.place(s, lat);
-      return { kind: PICKUP_KINDS[i % PICKUP_KINDS.length], x, z, s, lat, y: track.heightAt(s, lat), wait: 0, open: false };
+      return { kind: PICKUP_KINDS[i % PICKUP_KINDS.length], x, z, s, lat, y: track.heightAt(s, lat), wait: 0 };
     });
   }
 
@@ -348,12 +349,6 @@ export class Race {
         if (drum.hp <= 0) this.lightDrum(drum, b.owner, 0.01);
         return false;
       }
-      const box = this.pickups.find((p) => p.wait <= 0 && !p.open && (p.x - b.x) ** 2 + (p.z - b.z) ** 2 < 1.6);
-      if (box) {
-        box.open = true;
-        this.emit('smash', { x: box.x, z: box.z, y: box.y, vx: b.vx * 0.06, vz: b.vz * 0.06 });
-        return false;
-      }
       if (b.life > 0) return true;
       this.emit('spent', { x: b.x, z: b.z, y: b.y });
       return false;
@@ -459,6 +454,16 @@ export class Race {
     });
   }
 
+  // Any part of the bodywork counts, from bumper to bumper
+  touches(c, p) {
+    if (c.y - p.y >= 1.6) return false;
+    const dx = p.x - c.x;
+    const dz = p.z - c.z;
+    const along = clamp(dx * Math.sin(c.h) + dz * Math.cos(c.h), CAR_OFFSETS[0], CAR_OFFSETS[1]);
+    return (dx - Math.sin(c.h) * along) ** 2 + (dz - Math.cos(c.h) * along) ** 2 < ITEM_REACH ** 2;
+  }
+
+  // An item is either there or gone: whatever car touches it takes it off the track at once
   checkPickups() {
     if (this.pickups.some((p) => p.loot && p.ttl <= 0)) this.pickups = this.pickups.filter((p) => !p.loot || p.ttl > 0);
     for (const p of this.pickups) {
@@ -466,16 +471,21 @@ export class Race {
       if (p.wait > 0) {
         p.wait -= DT;
         if (p.wait <= 0 && !p.loot) {
-          p.open = false;
-          this.emit('restock', { pickup: p, x: p.x, z: p.z, y: p.y });
+          // Not on top of a wreck
+          if (this.wrecks.some((k) => this.touches(k, p))) p.wait = 0.5;
+          else this.emit('restock', { pickup: p, x: p.x, z: p.z, y: p.y });
         }
         continue;
       }
-      const c = this.cars.find((k) => !k.dead && !k.finished && k.y - p.y < 1.6 && (k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 6.5);
-      if (!c) continue;
+      const near = this.cars.filter((k) => this.touches(k, p));
+      const c = near.find((k) => !k.dead && !k.finished);
+      // Finished cars and sliding wrecks clear an item away without gaining from it
+      const by = c ?? near.find((k) => !k.dead || !p.loot);
+      if (!by) continue;
       if (p.loot) p.ttl = 0;
-      if (!p.open) this.emit('smash', { x: p.x, z: p.z, y: p.y, vx: c.vx * 0.35, vz: c.vz * 0.35 });
+      else this.emit('smash', { x: p.x, z: p.z, y: p.y, vx: by.vx * 0.35, vz: by.vz * 0.35 });
       p.wait = RESPAWN;
+      if (!c) continue;
       if (p.kind === 'ammo') c.ammo = Math.min(100, c.ammo + 45);
       if (p.kind === 'turbo') c.turbo = Math.min(100, c.turbo + 45);
       if (p.kind === 'repair') c.hp = Math.min(100, c.hp + 22);
@@ -512,7 +522,7 @@ export class Race {
       const s = c.s + ((i % 2) * 3 - 1) / this.track.ds;
       const { x, z } = this.track.place(s, lat);
       const kind = LOOT[Math.floor(this.random() * LOOT.length)];
-      this.pickups.push({ kind, x, z, s: this.track.wrap(s), lat, y: this.track.heightAt(this.track.wrap(s), lat), wait: 0.4, open: true, loot: true, ttl: 16 });
+      this.pickups.push({ kind, x, z, s: this.track.wrap(s), lat, y: this.track.heightAt(this.track.wrap(s), lat), wait: 0.4, loot: true, ttl: 16 });
     }
   }
 

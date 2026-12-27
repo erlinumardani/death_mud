@@ -16,10 +16,12 @@ import { SUPPLY } from './icons.js';
 import { RaceSound } from './raceSound.js';
 import { onFull, toggleFull } from './fullscreen.js';
 import { isMuted, play, setMuted, startAudio } from './audio.js';
+import { breakLoose, goFierce, muffle, musicOn, playSong, setMusic, stopSong } from './music.js';
 import { Splash, paintTextures } from './mud.js';
 
 const SHOWPIECE = { gun: 3, launcher: 3, engine: 3, tire: 3, armor: 2 }; // what a newcomer can dream of
 const SAVE_KEY = 'lumpur-maut-karier';
+const TEMPO = { rawa: 0.94, tambang: 0.97, pinus: 1.03, arena: 1.06 }; // the race song leans towards the place
 const canvas = document.getElementById('view');
 const loading = document.getElementById('loading');
 const skip = document.getElementById('skip');
@@ -64,6 +66,8 @@ function save() {
   }
 }
 
+const switchSound = () => { setMuted(!isMuted()); menu.sync(); };
+const switchMusic = () => { setMusic(!musicOn()); menu.sync(); };
 const fill = async () => { if (!await toggleFull()) play('deny'); };
 const controls = new Controls(document.getElementById('touch'), {
   pause: () => setPaused(true),
@@ -88,7 +92,8 @@ const menu = new Menu(document.getElementById('menu'), {
   stage: (shot, focus) => garage.show(shot, focus),
   showCar: (key, hp, gear) => garage.park(key, hp, false, gear),
   work: (part) => garage.work(part),
-  mute: () => setMuted(!isMuted()),
+  mute: switchSound,
+  music: switchMusic,
   unpause: () => setPaused(false),
   togglePad: () => controls.togglePad(),
   padShown: () => (controls.touch ? controls.padShown : null),
@@ -116,6 +121,7 @@ async function startRace(offer) {
   if (mode !== 'menu') return;
   mode = 'leaving';
   startAudio();
+  stopSong(2.4);
   menu.hide();
   skip.hidden = garage.still;
   await garage.leave();
@@ -156,12 +162,14 @@ async function startRace(offer) {
   lag = 0;
   slow = 0;
   splash.wipe();
+  playSong('race', { rate: TEMPO[offer.track], wait: true });
 }
 
 function setPaused(on) {
   if (!session || (mode !== 'race' && mode !== 'paused')) return;
   mode = on ? 'paused' : 'race';
   controls.enable(!on);
+  muffle(on);
   if (on) {
     session.sound.hush();
     menu.pause();
@@ -180,6 +188,8 @@ function finishRace() {
   race.rank();
   controls.enable(false);
   sound.dispose();
+  stopSong(0.7);
+  muffle(false);
   hud.close();
   const report = settleRace(career, offer, {
     order: race.order.map((c) => c.id), wrecked: p.dead, hp: p.hp, cash: p.cash, kills: p.kills,
@@ -196,6 +206,7 @@ function finishRace() {
   garage.back();
   garage.park(career.car, career.hp, true, gearOf(career));
   menu.result(career, report, race.order);
+  playSong('garage', { delay: 3.5 }); // the crowd has its say first
   splash.wipe();
 }
 
@@ -210,14 +221,18 @@ function handleEvents() {
     sound.handle(e);
     if (e.type === 'count') {
       hud.big(e.n > 0 ? e.n : 'Gas!', e.n > 0 ? 'count' : 'count go');
+      if (e.n === 0) breakLoose();
     } else if (e.type === 'lap' && e.car.player) {
       hud.big(e.lap === race.laps ? 'Putaran terakhir' : `Putaran ${e.lap}`);
+      if (e.lap === race.laps) goFierce();
     } else if (e.type === 'finish') {
       if (e.car.player) hud.big(e.place === 1 ? 'Juara!' : `Finis ke-${e.place}`, 'go');
       else hud.feed(`${e.car.name} finis ke-${e.place}`);
     } else if (e.type === 'wreck') {
-      if (e.car.player) hud.big('Hancur!', 'bad');
-      else if (e.killer?.player) hud.big(`${e.car.name} hancur!`, 'go');
+      if (e.car.player) {
+        hud.big('Hancur!', 'bad');
+        stopSong(1.6);
+      } else if (e.killer?.player) hud.big(`${e.car.name} hancur!`, 'go');
       hud.feed(e.killer ? `${e.killer.name} menghancurkan ${e.car.name}` : `${e.car.name} hancur`, e.killer?.color);
     } else if (e.type === 'pickup') {
       if (e.car.player) hud.feed(PICKUP_NOTE[e.kind], SUPPLY[e.kind].color);
@@ -258,8 +273,10 @@ resize();
 
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
-  if (e.code === 'KeyN') setMuted(!isMuted());
-  if (e.code === 'KeyL' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) fill();
+  const plain = !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey;
+  if (e.code === 'KeyN' && plain) switchSound();
+  if (e.code === 'KeyB' && plain) switchMusic();
+  if (e.code === 'KeyL' && plain) fill();
   if (mode === 'leaving') garage.skip();
   if (mode === 'leaving' || !session) return;
   if (e.code === 'KeyP' || e.code === 'Escape') setPaused(mode === 'race');
@@ -316,6 +333,9 @@ function frame() {
   }
 }
 
+// Browsers allow sound only after the first touch or key
+for (const type of ['click', 'touchend', 'keydown']) addEventListener(type, startAudio, { once: true, capture: true });
+playSong('garage');
 garage.park(career?.car ?? 'mn128', career?.hp, true, career ? gearOf(career) : SHOWPIECE);
 menu.title(career);
 frame();

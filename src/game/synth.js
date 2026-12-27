@@ -997,10 +997,15 @@ export function render(name, variant = 0) {
 }
 export const SOUND_NAMES = Object.keys(SOUNDS);
 
-// Inside a worker: answer requests
+// What the band in song.js builds its instruments from
+export const KIT = { RATE, between, decay, drive, filter, mix, noise, plate, reseed, shape, silence, snap, strike, thump };
+
+// Inside a worker: answer requests. Import maps do not reach in here, so the address carries the version along.
 if (typeof WorkerGlobalScope !== 'undefined' && globalThis instanceof WorkerGlobalScope) {
-  globalThis.onmessage = ({ data: { key, name, variant } }) => {
-    const channels = render(name, variant);
+  let band = null; // asked for once, which also keeps the jobs in their order
+  globalThis.onmessage = async ({ data: { key, name, variant } }) => {
+    if (name.startsWith('music/')) band ??= import(import.meta.url.replace('synth.js', 'song.js'));
+    const channels = name.startsWith('music/') ? (await band).block(name, KIT) : render(name, variant);
     globalThis.postMessage({ key, channels }, channels.map((c) => c.buffer));
   };
 }

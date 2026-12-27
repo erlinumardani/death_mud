@@ -7,6 +7,7 @@ import {
 } from './career.js';
 import { NO_GEAR } from './gear.js';
 import { isMuted, play } from './audio.js';
+import { musicOn } from './music.js';
 import { STAGES, stageOf } from './damage.js';
 import { icon, skull } from './icons.js';
 import { canFill, isFull, needsHomeScreen } from './fullscreen.js';
@@ -27,7 +28,7 @@ const TABS = {
 const DANGER = { easy: 1, medium: 2, hard: 3, final: 4 };
 const KEYS_HELP = [
   ['↑ ↓ ← →', 'Gas, rem, belok', 'drive'], ['Spasi', 'Tembak', 'a'], ['Q', 'Rudal', 'x'], ['E', 'Ranjau', 'y'], ['Shift', 'Turbo', 'b'],
-  ['R', 'Kembali ke jalur', 'select'], ['P', 'Jeda', 'start'], ['N', 'Suara'],
+  ['R', 'Kembali ke jalur', 'select'], ['P', 'Jeda', 'start'], ['N', 'Suara'], ['B', 'Musik'],
   ...(canFill ? [['L', 'Layar penuh']] : []),
 ];
 const keysHtml = () => `<dl class="keys">${KEYS_HELP.map(([k, v, pad]) => `<div${pad ? '' : ' class="no-pad"'}><dt><kbd${pad ? ` data-pad="${pad}"` : ''}>${k}</kbd></dt><dd>${v}</dd></div>`).join('')}</dl>`;
@@ -36,6 +37,10 @@ const fullHtml = (text) => (canFill ? `<button class="tool full-btn" data-do="fu
 const muteHtml = (text) => {
   const label = isMuted() ? 'Nyalakan suara' : 'Matikan suara';
   return `<button class="tool" data-do="mute" aria-label="${label}" title="${label}">${icon(isMuted() ? 'mute' : 'sound')}${text ? `<b>${label}</b>` : ''}</button>`;
+};
+const musicHtml = (text) => {
+  const label = musicOn() ? 'Matikan musik' : 'Nyalakan musik';
+  return `<button class="tool" data-do="music" aria-label="${label}" title="${label}">${icon(musicOn() ? 'music' : 'silent')}${text ? `<b>${label}</b>` : ''}</button>`;
 };
 const pips = (level) => `<span class="pips">${Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < level ? 'on' : ''}"></i>`).join('')}</span>`;
 
@@ -74,7 +79,7 @@ function statBar([label, read, max, write], own, other) {
 }
 
 export class Menu {
-  // hooks: { start(name, difficulty), resume(), unpause(), respawn(), quit(), title(), career(), race(offer), save(), mute(),
+  // hooks: { start(name, difficulty), resume(), unpause(), respawn(), quit(), title(), career(), race(offer), save(), mute(), music(),
   //          stage(shot, part), showCar(key, hp, gear), work(part), togglePad(), padShown(), full() }
   constructor(el, hooks) {
     this.el = el;
@@ -169,6 +174,18 @@ export class Menu {
     if (held?.do) this.el.querySelector(`[data-do="${held.do}"]${held.arg === undefined ? '' : `[data-arg="${held.arg}"]`}`)?.focus({ preventScroll: true });
   }
 
+  // Sound and music also change by key: their buttons are redrawn where they stand
+  sync() {
+    for (const [name, html] of Object.entries({ mute: muteHtml, music: musicHtml })) {
+      for (const b of this.el.querySelectorAll(`[data-do="${name}"]`)) {
+        const held = b === document.activeElement;
+        b.insertAdjacentHTML('afterend', html(b.querySelector('b') !== null));
+        if (held) b.nextElementSibling.focus({ preventScroll: true });
+        b.remove();
+      }
+    }
+  }
+
   // Says what just happened to the car or the money
   toast(text, kind = 'check') {
     const line = document.createElement('p');
@@ -197,7 +214,7 @@ export class Menu {
           <details><summary>Karier baru</summary>${form}</details>` : form}
         ${keysHtml()}
         ${needsHomeScreen ? '<p class="hint">Mau layar penuh di iPhone? Buka menu Bagikan, lalu tambahkan game ini ke Layar Utama.</p>' : ''}
-        <div class="links">${fullHtml(true)}<a href="./index.html">Lihat koleksi model 3D</a></div>
+        <div class="links">${musicHtml(true)}${fullHtml(true)}<a href="./index.html">Lihat koleksi model 3D</a></div>
       </section>`);
   }
 
@@ -229,7 +246,7 @@ export class Menu {
         <div class="plate" aria-label="Peringkat ${rank} dari 20"><b>${rank}</b><span><strong>${esc(career.name)}</strong><small>${career.points} poin</small></span></div>
         <nav aria-label="Garasi">${tabs}</nav>
         <div class="cash"><strong>${money(career.cash)}</strong><small>${career.loan ? `Utang ${money(LOAN.repay)}, ${career.loan.races} lomba lagi` : `Lomba ke-${career.round}`}</small></div>
-        <div class="tools">${muteHtml(false)}${fullHtml(false)}<button class="tool" data-do="title" aria-label="Menu utama" title="Menu utama">${icon('home')}</button></div>
+        <div class="tools">${muteHtml(false)}${musicHtml(false)}${fullHtml(false)}<button class="tool" data-do="title" aria-label="Menu utama" title="Menu utama">${icon('home')}</button></div>
       </header>
       ${tab === 'dealer' ? '<span></span>' : this.rig(career, hp)}
       <section class="sheet">
@@ -442,6 +459,7 @@ export class Menu {
       <button class="go" data-do="unpause"><b>Lanjut balapan</b></button>
       <button data-do="respawn">${icon('flag')}<b>Kembali ke jalur</b></button>
       ${muteHtml(true)}
+      ${musicHtml(true)}
       ${fullHtml(true)}
       ${this.hooks.padShown() === null ? '' : `<button data-do="pad">${icon('pad')}<b>${this.hooks.padShown() ? 'Sembunyikan' : 'Tampilkan'} tombol layar</b></button>`}
       ${sure ? '<p class="warn">Mobil dianggap hancur dan kamu tidak dapat hadiah.</p><button class="quit" data-do="quit"><b>Ya, menyerah</b></button>' : '<button class="quit" data-do="surrender"><b>Menyerah</b></button>'}
@@ -465,7 +483,8 @@ export class Menu {
       resume: () => hooks.resume(), title: () => hooks.title(), unpause: () => hooks.unpause(), quit: () => hooks.quit(), respawn: () => hooks.respawn(),
       surrender: () => { play('click'); this.pause(true); this.el.querySelector('[data-do="quit"]')?.focus({ preventScroll: true }); },
       garage: () => { this.pick = 0; this.garage(hooks.career(), 'race'); },
-      mute: () => { hooks.mute(); if (this.el.className === 'pause') this.pause(); else this.garage(c); },
+      mute: () => hooks.mute(),
+      music: () => hooks.music(),
       pad: () => { hooks.togglePad(); this.pause(); },
       full: () => hooks.full(),
       tab: () => { this.browse = c.car; this.peek = null; play('click'); this.garage(c, arg); this.el.querySelector('.panel').scrollTop = 0; this.el.querySelector('.table .me')?.scrollIntoView({ block: 'center' }); },

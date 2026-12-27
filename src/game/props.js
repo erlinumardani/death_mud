@@ -434,8 +434,9 @@ export const SMALL = {
   drift: () => kit((k) => k
     .add(lumpy(ico(1.2, 2), 0.2, 8).scale(1, 0.7, 1.35), 0xeaf1f8, { at: [0, 0.3, 0], shade: 0.08 })
     .add(lumpy(ico(0.7, 1), 0.28, 9), 0xdbe5ef, { at: [0.7, 0.3, 0.9], shade: 0.08 })),
-  crate: () => kit((k) => k.box(1.5, 1.5, 1.5, 0x8d8f5c, 0, 0.75, 0, { sign: 'peti', shade: 0.12 })
-    .box(1.58, 0.13, 1.58, 0x5f6040, 0, 0.07, 0)),
+  // Brown, so that nobody takes it for one of the green supply crates
+  crate: () => kit((k) => k.box(1.5, 1.5, 1.5, 0x86633f, 0, 0.75, 0, { sign: 'peti', shade: 0.12 })
+    .box(1.58, 0.13, 1.58, 0x563c26, 0, 0.07, 0)),
   // Dry grass and reeds; bend with the wind
   tuft: (t) => blade(t.tuft?.[0] ?? 0x5d6b2c, t.tuft?.[1] ?? 0xa3a955, 15, 1, 0.55),
   reed: () => blade(0x4d5a2a, 0x9aa65a, 13, 2.3, 0.18),

@@ -25,29 +25,11 @@ let running = 0;
 
 /* ---------- rendering ---------- */
 
-function renderAll() {
-  const jobs = ['click', 'deny', 'cash', 'echo/hall', 'hall', 'starter', 'shutter', 'plate', 'clank', 'handbrake', 'table', 'hoist', 'weld', 'ratchet', 'count', 'go', 'splash'].map((name) => [name, 0]);
-  const known = new Set(jobs.map(([n]) => n));
-  const add = (name, variant = 0) => jobs.push([name, variant]);
-  for (const name of Object.keys(LOUD)) if (!known.has(name) && !['win', 'lose'].includes(name)) add(name);
-  for (const type of ['four', 'six', 'v8', 'race']) for (const rpm of ENGINE_RPM) add(`engine/${type}/${rpm}`);
-  for (const name of LOOPS) if (!known.has(name) && name !== 'arena') add(name);
-  for (const p of ['open', 'trees', 'stadium']) add(`echo/${p}`);
-  for (const [name, n] of Object.entries(TAKES)) for (let v = 1; v < n; v += 1) add(name, v);
-  for (const name of ['win', 'lose', 'arena']) add(name);
-
+// Renders the jobs [name, variant] in a worker, one after the other
+function farm(jobs, spare) {
   const keep = (key, channels) => {
     store.set(key, { channels, buffer: null });
     if (key === `echo/${place}#0`) setPlace(place);
-  };
-  // Without module workers the page renders in the gaps between frames
-  const inPage = async (list) => {
-    const { render } = await import('./synth.js');
-    for (const [name, variant] of list) {
-      if (store.has(`${name}#${variant}`)) continue;
-      await new Promise((done) => { setTimeout(done, 30); });
-      keep(`${name}#${variant}`, render(name, variant));
-    }
   };
   try {
     const worker = new Worker(import.meta.url.replace('audio.js', 'synth.js'), { type: 'module' });
@@ -59,14 +41,44 @@ function renderAll() {
     };
     worker.onerror = () => {
       worker.terminate();
-      inPage(jobs);
+      spare?.(jobs, keep);
     };
     for (const [name, variant] of jobs) worker.postMessage({ key: `${name}#${variant}`, name, variant });
   } catch {
-    inPage(jobs);
+    spare?.(jobs, keep);
   }
 }
+
+function renderAll() {
+  const jobs = ['click', 'deny', 'cash', 'echo/hall', 'hall', 'starter', 'shutter', 'plate', 'clank', 'handbrake', 'table', 'hoist', 'weld', 'ratchet', 'count', 'go', 'splash'].map((name) => [name, 0]);
+  const known = new Set(jobs.map(([n]) => n));
+  const add = (name, variant = 0) => jobs.push([name, variant]);
+  for (const name of Object.keys(LOUD)) if (!known.has(name) && !['win', 'lose'].includes(name)) add(name);
+  for (const type of ['four', 'six', 'v8', 'race']) for (const rpm of ENGINE_RPM) add(`engine/${type}/${rpm}`);
+  for (const name of LOOPS) if (!known.has(name) && name !== 'arena') add(name);
+  for (const p of ['open', 'trees', 'stadium']) add(`echo/${p}`);
+  for (const [name, n] of Object.entries(TAKES)) for (let v = 1; v < n; v += 1) add(name, v);
+  for (const name of ['win', 'lose', 'arena']) add(name);
+
+  // Without module workers the page renders in the gaps between frames
+  farm(jobs, async (list, keep) => {
+    const { render } = await import('./synth.js');
+    for (const [name, variant] of list) {
+      if (store.has(`${name}#${variant}`)) continue;
+      await new Promise((done) => { setTimeout(done, 30); });
+      keep(`${name}#${variant}`, render(name, variant));
+    }
+  });
+}
 renderAll();
+
+// Music is made in a worker of its own, so that no effect has to wait for it. Browsers without them play none.
+const ordered = new Set();
+export function order(names) {
+  const jobs = names.filter((n) => !ordered.has(n)).map((n) => [n, 0]);
+  for (const [n] of jobs) ordered.add(n);
+  if (jobs.length) farm(jobs);
+}
 
 function bufferOf(key) {
   const item = store.get(key);
@@ -79,6 +91,7 @@ function bufferOf(key) {
   }
   return item.buffer;
 }
+export const recording = (name) => ctx && bufferOf(`${name}#0`);
 
 /* ---------- output ---------- */
 
@@ -106,9 +119,12 @@ export function startAudio() {
   const echo = ctx.createConvolver();
   echo.connect(gainNode(0.5, master));
   const effects = gainNode(1, master);
-  bus = { master, echo, effects, engine: gainNode(1, master), around: gainNode(1, master) };
+  bus = { master, echo, effects, engine: gainNode(1, master), around: gainNode(1, master), music: gainNode(1, master) };
   setPlace(place);
 }
+
+// Where music.js plugs in; null until the first click
+export const output = () => ctx && { ctx, to: bus.music };
 
 // No sound from a page nobody looks at
 document.addEventListener('visibilitychange', () => {
@@ -133,13 +149,13 @@ export function setPlace(name) {
   if (buffer) bus.echo.buffer = buffer;
 }
 
-// A blast nearby drowns the engines for a moment
+// A blast nearby drowns the engines for a moment, and the music a little
 export function duck(amount) {
   if (!ctx) return;
   const t = ctx.currentTime;
-  for (const b of [bus.engine, bus.around]) {
+  for (const [b, share] of [[bus.engine, 1], [bus.around, 1], [bus.music, 0.55]]) {
     b.gain.cancelScheduledValues(t);
-    b.gain.setTargetAtTime(1 - amount, t, 0.012);
+    b.gain.setTargetAtTime(1 - amount * share, t, 0.012);
     b.gain.setTargetAtTime(1, t + 0.16, 0.3);
   }
 }
