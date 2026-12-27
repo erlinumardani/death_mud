@@ -480,8 +480,10 @@ blockquote cite { display: block; margin-top: 2px; color: #ffd0ac; font-style: n
 .hud-order u .low { background: var(--lava); }
 .hud-order .me { background: linear-gradient(90deg, rgba(255, 179, 31, 0.38), var(--plate)); font-weight: 700; }
 .hud-order .out { opacity: 0.5; text-decoration: line-through; }
-.hud-feed { top: 156px; right: 18px; display: grid; justify-items: end; gap: 3px; }
-.hud-feed p { padding: 1px 13px 1px 16px; border-right: 5px solid var(--c, var(--bone)); background: var(--plate); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); font-weight: 700; animation: feed 3.6s forwards; }
+.hud-feed { top: 156px; right: 18px; display: grid; justify-items: end; gap: 3px; max-width: 252px; }
+.hud-feed p { padding: 1px 13px 1px 16px; border-right: 5px solid var(--c, var(--bone)); background: var(--plate); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); font-weight: 700; line-height: 1.25; animation: feed 3.6s forwards; }
+.hud-feed .skull { display: inline-block; width: 17px; height: 17px; margin: 0 7px; vertical-align: -3px; }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @keyframes feed { 0% { transform: translateX(40px); opacity: 0; } 6%, 85% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 
 .hud-car { left: 18px; bottom: 16px; display: flex; align-items: center; gap: 12px; padding: 9px 30px 9px 13px; background: var(--grain), var(--plate); clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); }
@@ -518,14 +520,18 @@ blockquote cite { display: block; margin-top: 2px; color: #ffd0ac; font-style: n
 .hud-cash { left: 22px; top: 106px; color: var(--amber); font: 900 29px/1 var(--head); text-shadow: 0 2px 0 var(--ink), 0 0 6px var(--ink); }
 .hud-cash.on { animation: bump 0.4s; }
 
-.hud-big { top: 13%; left: 50%; max-width: 94vw; padding: 9px 40px 6px; background: var(--grain), var(--blood); clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); font: 400 clamp(28px, 4vw, 54px)/1.05 var(--dirt); text-align: center; text-transform: uppercase; white-space: nowrap; opacity: 0; transform: translateX(-50%); transition: opacity 0.25s; }
+/* Messages stand between the panels: wide screens under the top edge, small ones below the car. --wing is what the panels take on each side */
+.hud-big { --wing: 278px; top: max(13%, 100px); left: 50%; width: max-content; max-width: calc(100vw - 2 * var(--wing)); padding: 9px 28px 6px; background: var(--grain), var(--blood); clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); font: 400 clamp(26px, 3.7vw, 54px)/1.05 var(--dirt); text-align: center; text-transform: uppercase; text-wrap: balance; opacity: 0; transform: translateX(-50%); transition: opacity 0.25s; }
 .hud-big.show { opacity: 1; transition: none; animation: slam 0.2s; }
 .hud-big.go { background: var(--grain), var(--amber); color: var(--ink); }
-.hud-big.count { top: 4%; background: none; clip-path: none; color: var(--bone); font-size: clamp(110px, 19vw, 250px); line-height: 1; text-shadow: 0.03em 0.04em 0 var(--blood); }
-.hud-big.count.go { color: var(--lava); font-size: clamp(84px, 13vw, 170px); text-shadow: 0.03em 0.04em 0 var(--ink); }
+.hud-big.count { top: 4%; bottom: auto; max-width: none; padding: 0; background: none; clip-path: none; color: var(--bone); font-size: clamp(110px, min(19vw, 34vh), 250px); line-height: 1; text-shadow: 0.03em 0.04em 0 var(--blood); }
+.hud-big.count.go { color: var(--lava); font-size: clamp(84px, min(13vw, 28vh), 170px); text-shadow: 0.03em 0.04em 0 var(--ink); }
 @keyframes slam { from { transform: translateX(-50%) scale(1.5); opacity: 0; } }
-.hud-tips { left: 50%; bottom: 132px; display: flex; gap: 20px; padding: 9px 26px; transform: translateX(-50%); background: var(--plate); clip-path: var(--lean); white-space: nowrap; }
+.hud-tips { left: 50%; bottom: 142px; display: flex; gap: 20px; padding: 9px 26px; transform: translateX(-50%); background: var(--plate); clip-path: var(--lean); white-space: nowrap; }
 .hud-tips div { display: flex; gap: 8px; align-items: center; }
+/* They step aside for a message, and return once it has faded */
+.hud-tips { transition: visibility 0s 0.25s; }
+.hud-big.show:not(.count) ~ .hud-tips { visibility: hidden; transition: none; }
 
 /* ---------- gamepads ---------- */
 
@@ -560,10 +566,11 @@ blockquote cite { display: block; margin-top: 2px; color: #ffd0ac; font-style: n
 #touch .tools button { --b: rgba(13, 10, 8, 0.72); }
 
 .tools { display: flex; }
-#touch .tools { position: fixed; top: calc(8px + var(--top)); left: 50%; gap: 6px; transform: translateX(-50%); }
+#touch .tools { position: fixed; z-index: 1; top: calc(8px + var(--top)); left: 0; right: 0; width: max-content; margin: 0 auto; gap: 6px; }
 #touch .tools button { min-width: 50px; padding: 0 11px; }
 #touch .pad-btn .icon { width: 28px; height: 28px; }
 .pad-on .pad-btn b { display: none; }
+html:not(.pad-on) #touch .pad-btn { position: fixed; left: max(8px, var(--left)); bottom: max(10px, var(--bottom)); }
 html:not(.pad-on) :is(.zone, .arms) { display: none; }
 
 /* The stick can be picked up anywhere in this corner */
@@ -591,7 +598,7 @@ html:not(.pad-on) :is(.zone, .arms) { display: none; }
 }
 .stick.on i { background: radial-gradient(circle, var(--lava) 0 36%, #17110d 37% 62%, transparent 63%), repeating-conic-gradient(#17110d 0 14deg, #7b5b41 14deg 24deg); }
 
-@media (max-width: 350px) {
+@media (max-width: 350px), (max-height: 300px) {
   .stick { width: 106px; height: 106px; }
   .stick i { inset: 26px; }
 }
@@ -614,8 +621,10 @@ html:not(.pad-on) :is(.zone, .arms) { display: none; }
 #touch .arms .none { opacity: 0.45; }
 #touch .arms .on { background: var(--c, var(--bone)); color: var(--ink); transform: scale(0.94); }
 
-@media (pointer: coarse) {
-  .hud-tips, html:not(.joy) .keys, .pad-on .hud-guns, html:not(.joy) .slot kbd { display: none; }
+/* ---------- race overlay on small screens ---------- */
+
+/* Phones and tablets, and any window too narrow for the big panels */
+@media (pointer: coarse), (max-width: 860px) {
   .hud-race { left: max(8px, var(--left)); top: calc(8px + var(--top)); padding-right: 22px; }
   .hud-race .spot { margin-right: 9px; padding: 5px 20px 0 9px; }
   .hud-race .place { font-size: 47px; }
@@ -634,30 +643,93 @@ html:not(.pad-on) :is(.zone, .arms) { display: none; }
   .hp i { height: 13px; }
   .hp { gap: 2px; margin: 0; }
   .hp-text { display: none; }
-  .hud-cash { left: max(12px, var(--left)); top: calc(145px + var(--top)); font-size: 24px; }
-  .hud-feed { top: calc(118px + var(--top)); right: max(8px, var(--right)); font-size: 15px; }
+  .hud-cash { left: max(12px, var(--left)); top: calc(134px + var(--top)); font-size: 24px; }
+  .hud-feed { top: calc(118px + var(--top)); right: max(8px, var(--right)); max-width: 228px; font-size: 15px; }
+  .hud-feed p { padding: 1px 10px 1px 13px; }
+  .hud-feed .skull { width: 15px; height: 15px; margin: 0 5px; }
   .hud-guns { right: max(8px, var(--right)); bottom: max(10px, var(--bottom)); }
   .slot, .slot.ammo, .slot.turbo { min-width: 0; padding: 7px 12px 14px 10px; }
   .slot kbd { top: -26px; }
   .slot .icon { width: 24px; height: 24px; }
   .slot b { font-size: 26px; }
+  /* Below the car: above the weapons, or between the thumbs */
+  .hud-big { --wing: 8px; top: auto; bottom: calc(82px + max(10px, var(--bottom))); padding: 7px 20px 5px; font-size: clamp(22px, 4.4vw, 40px); }
+  .pad-on .hud-big { --wing: calc(180px + max(14px, var(--left), var(--right))); bottom: max(16px, var(--bottom)); font-size: clamp(16px, min(3.4vw, 10vw - 40px), 40px); }
+  .hud-big.count { --wing: calc(256px + max(8px, var(--left), var(--right))); top: calc(58px + var(--top)); bottom: auto; font-size: clamp(70px, min(19vw, 30vh), 220px); }
+  .hud-big.count.go { font-size: clamp(44px, min(13vw, 26vh, (100vw - 2 * var(--wing)) / 2.5), 170px); }
+  .hud-tips { bottom: 92px; width: max-content; max-width: calc(100vw - 16px); }
 }
 
-@media (pointer: coarse) and (max-aspect-ratio: 21/20) {
-  .hud-race em { display: none; }
-  /* Both boxes share one row on the narrowest phones */
-  .hud-order { width: 128px; }
+@media (pointer: coarse) and (max-aspect-ratio: 21/20), (max-width: 860px) and (max-aspect-ratio: 21/20) {
+  .hud-order { width: min(128px, 100vw - 192px); }
   .hud-order li { grid-template-columns: 5px 1fr 24px; }
+  .hud-feed { top: calc(134px + var(--top)); max-width: min(252px, 100vw - 82px); }
+  .hud-big, .pad-on .hud-big { font-size: clamp(20px, 7vw, 44px); }
+  .pad-on .hud-big { --wing: 8px; bottom: calc(184px + max(16px, var(--bottom))); }
+  .hud-big.count { top: max(27%, 134px + var(--top)); bottom: auto; font-size: clamp(110px, 19vw, 220px); }
+  .hud-big.count.go { font-size: clamp(60px, 21vw, 170px); }
+  #touch .tools { top: calc(164px + var(--top)); right: auto; left: max(8px, var(--left)); flex-direction: column; }
+}
+
+/* No room for the track's name or a large map beside the messages */
+@media (pointer: coarse) and (max-aspect-ratio: 21/20), (max-width: 860px) and (max-aspect-ratio: 21/20), (max-width: 700px) {
+  .hud-race em { display: none; }
   .hud-car { gap: 5px; padding-right: 13px; }
   .hud-map { width: 69px; height: 46px; }
   .gauge { width: 46px; }
   .dash { width: 60px; }
-  .hud-big { top: 25%; }
-  .hud-big.count { top: 27%; }
-  .hud-feed { top: calc(148px + var(--top)); }
-  #touch .tools { top: calc(180px + var(--top)); left: 8px; transform: none; }
-  /* A second row, so that the row never reaches the countdown in the middle */
-  #touch .tools .full-btn { position: absolute; top: calc(100% + 8px); left: 0; }
+  .hud-big.count { --wing: calc(214px + max(8px, var(--left), var(--right))); }
+}
+
+@media (max-width: 370px) {
+  .hud-race { padding-right: 15px; }
+  .hud-race .spot { margin-right: 5px; padding: 5px 17px 0 8px; }
+  .hud-race .place { font-size: 42px; }
+  .laps u { width: 14px; }
+  .hud-map { width: 51px; height: 34px; }
+  .gauge { width: 42px; }
+  .dash { width: 46px; }
+  .hud-guns { gap: 3px; }
+  .slot, .slot.ammo, .slot.turbo { gap: 6px; padding: 7px 9px 13px 8px; }
+  .slot .icon { width: 19px; height: 19px; }
+  .slot b { font-size: 22px; }
+}
+
+@media (pointer: coarse) {
+  .hud-tips, html:not(.joy) .keys, .pad-on .hud-guns, html:not(.joy) .slot kbd { display: none; }
+}
+
+/* The button that brings the on-screen gamepad back sits above the weapons, and the messages above both */
+@media (pointer: coarse) and (max-width: 560px) {
+  html:not(.pad-on) #touch .pad-btn { bottom: calc(82px + max(10px, var(--bottom))); }
+  html:not(.pad-on) .hud-big:not(.count) { bottom: calc(134px + max(10px, var(--bottom))); }
+}
+
+/* Low screens keep the last two events, so that they end above the weapons */
+@media (max-height: 520px) {
+  .hud-feed p:nth-last-child(n + 3) { display: none; }
+}
+@media (pointer: coarse) and (max-height: 370px) and (min-aspect-ratio: 21/20) {
+  .hud-order { gap: 2px; }
+  .hud-order li { line-height: 1.3; }
+  .hud-feed { top: calc(96px + var(--top)); }
+}
+@media (pointer: coarse) and (max-height: 340px) {
+  .hud-feed p:nth-last-child(n + 2) { display: none; }
+}
+/* Short upright screens: the message fits beside the column of buttons */
+@media (max-height: 620px) and (max-width: 560px) and (max-aspect-ratio: 21/20) {
+  .hud-big:not(.count) { --wing: 62px; font-size: clamp(16px, 5.5vw, 40px); }
+}
+@media (max-width: 600px) and (min-aspect-ratio: 21/20) {
+  #touch .tools { gap: 3px; }
+}
+@media (max-width: 560px) and (min-aspect-ratio: 21/20) {
+  .hud-big.count { --wing: 8px; top: calc(134px + var(--top)); }
+}
+/* The smallest screens: weapons closer to the corner */
+@media (max-width: 300px), (max-height: 300px) {
+  .arms { transform: scale(0.82); transform-origin: 100% 100%; }
 }
 
 /* ---------- garage on other screens ---------- */
@@ -782,10 +854,12 @@ html:not(.pad-on) :is(.zone, .arms) { display: none; }
   .lead { font-size: 18px; }
 }
 
-@media (max-width: 1000px) and (pointer: fine) {
+@media (min-width: 861px) and (max-width: 1060px) and (pointer: fine) {
   .hud-map { display: none; }
   .slot, .slot.ammo, .slot.turbo { min-width: 0; }
   .slot .icon { width: 26px; height: 26px; }
+}
+@media (max-width: 1060px) {
   .hud-tips { flex-wrap: wrap; justify-content: center; gap: 8px 16px; }
 }
 

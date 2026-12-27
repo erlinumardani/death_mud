@@ -29,7 +29,7 @@ Buka `http://localhost:4173/game.html`, atau tekan **Main game** di halaman kole
 | Layar penuh | L | lewat tombolnya di menu |
 | Menu garasi | 1 sampai 5, panah, Enter | LB/RB pindah tab, stik atau D-pad memilih, A menekan, B kembali |
 
-**Di HP** muncul gamepad layar: stik kemudi di kiri; tembak, rem, turbo, rudal, dan ranjau di kanan. Gas berjalan otomatis. Tombol bergambar gamepad di samping **Jeda** menyembunyikan atau menampilkannya, dan pilihan itu diingat.
+**Di HP** muncul gamepad layar: stik kemudi di kiri; tembak, rem, turbo, rudal, dan ranjau di kanan. Gas berjalan otomatis. Tombol bergambar gamepad di dekat **Jeda** menyembunyikannya; tombol **Tampilkan tombol** di kiri bawah memunculkannya lagi. Pilihan itu diingat.
 
 **Gamepad fisik** (Xbox, PlayStation, Nintendo, dan lainnya yang dikenali browser) langsung terbaca begitu salah satu tombolnya ditekan. Petunjuk tombol di layar mengikuti mereknya. Di HP, gamepad layar otomatis bersembunyi saat gamepad fisik dipakai. Browser hanya mengizinkan gamepad fisik lewat `https://` atau `localhost`.
 

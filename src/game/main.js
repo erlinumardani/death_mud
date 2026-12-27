@@ -233,7 +233,8 @@ function handleEvents() {
         hud.big('Hancur!', 'bad');
         stopSong(1.6);
       } else if (e.killer?.player) hud.big(`${e.car.name} hancur!`, 'go');
-      hud.feed(e.killer ? `${e.killer.name} menghancurkan ${e.car.name}` : `${e.car.name} hancur`, e.killer?.color);
+      if (e.killer) hud.kill(e.killer, e.car);
+      else hud.feed(`${e.car.name} hancur`);
     } else if (e.type === 'pickup') {
       if (e.car.player) hud.feed(PICKUP_NOTE[e.kind], SUPPLY[e.kind].color);
     } else if (e.type === 'break' && e.car.player) {

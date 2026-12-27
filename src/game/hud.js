@@ -1,5 +1,5 @@
 // Race overlay: standings, gauges, weapons, minimap and messages
-import { SUPPLY, icon, supplyIcon } from './icons.js';
+import { SUPPLY, icon, skull, supplyIcon } from './icons.js';
 import { PARTS, PARTS_LOST, STAGES, stageOf } from './damage.js';
 import { MAX_MISSILES } from './race.js';
 
@@ -93,6 +93,12 @@ export class Hud {
     this.ui.feed.append(line);
     while (this.ui.feed.children.length > 4) this.ui.feed.firstChild.remove();
     setTimeout(() => line.remove(), 3600);
+  }
+
+  // Who wrecked whom: the skull takes less room than the word, which stays for screen readers
+  kill(killer, victim) {
+    this.feed(killer.name, killer.color);
+    this.ui.feed.lastChild.append($(skull()), $('<span class="said"> menghancurkan </span>'), victim.name);
   }
 
   // The player's car dropped to another damage stage
