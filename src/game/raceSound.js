@@ -84,6 +84,7 @@ export class RaceSound {
     else if (e.type === 'spent') this.at('dirt', e.x, e.z, 0.7, { close: 8 });
     else if (e.type === 'launch') this.at('launch', e.x, e.z);
     else if (e.type === 'smash') this.at('smash', e.x, e.z);
+    else if (e.type === 'restock') this.at('land', e.x, e.z, 0.4, { close: 12 });
     else if (e.type === 'mine') this.at('mine', e.car.x, e.car.z, 1, { close: 9 });
     else if (e.type === 'explode') {
       const big = e.size > 1;

@@ -22,7 +22,7 @@ function signAtlas() {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, ATLAS, ATLAS);
-  const FACE = '"Shrikhand", "Saira Condensed", Georgia, serif';
+  const FACE = '"Rubik Dirt", "Saira Extra Condensed", "Arial Narrow", Arial, sans-serif';
   const PLAIN = '"Saira Condensed", "Arial Narrow", Arial, sans-serif';
   const on = (name, draw) => {
     const [x, y, w, h] = SIGNS[name];
@@ -51,7 +51,7 @@ function signAtlas() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
-    ctx.fillText(t, x, y, max);
+    ctx.fillText(face === FACE ? t.toUpperCase() : t, x, y, max); // the display type only has capitals
   };
   const board = (name, back, front, big, small, trim) => on(name, (w, h) => {
     fill(trim, w, h);

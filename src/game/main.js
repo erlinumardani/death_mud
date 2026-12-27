@@ -1,7 +1,7 @@
 // Game shell: switches between garage and race, runs the loop, saves the career
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { TIERS, makeEntrants, newCareer, settleRace, sloganOf } from './career.js';
+import { TIERS, gearOf, makeEntrants, newCareer, revive, settleRace, sloganOf } from './career.js';
 import { CAR_KEYS } from './cars.js';
 import { TRACKS, buildTrack } from './tracks.js';
 import { DT, Race } from './race.js';
@@ -16,10 +16,15 @@ import { SUPPLY } from './icons.js';
 import { RaceSound } from './raceSound.js';
 import { onFull, toggleFull } from './fullscreen.js';
 import { isMuted, play, setMuted, startAudio } from './audio.js';
+import { Splash, paintTextures } from './mud.js';
 
+const SHOWPIECE = { gun: 3, launcher: 3, engine: 3, tire: 3, armor: 2 }; // what a newcomer can dream of
 const SAVE_KEY = 'lumpur-maut-karier';
 const canvas = document.getElementById('view');
 const loading = document.getElementById('loading');
+const skip = document.getElementById('skip');
+const splash = new Splash(document.getElementById('splash'));
+paintTextures();
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
@@ -30,12 +35,12 @@ const environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 
 // Signs are painted with the page fonts; a slow connection must not hold up the race
 const fonts = Promise.race([
-  Promise.all(['40px Shrikhand', '700 40px "Saira Condensed"', '900 40px "Saira Condensed"'].map((f) => document.fonts.load(f))).catch(() => {}),
+  Promise.all(['40px "Rubik Dirt"', '700 40px "Saira Condensed"', '900 40px "Saira Extra Condensed"', '800 40px "Saira Extra Condensed"'].map((f) => document.fonts.load(f, 'LUMPUR'))).catch(() => {}),
   new Promise((done) => { setTimeout(done, 3000); }),
 ]);
 
 await fonts;
-const garage = new Garage(renderer, environment);
+const garage = new Garage(renderer);
 
 /* ---------- state ---------- */
 
@@ -46,7 +51,7 @@ let session = null; // { offer, race, view, hud, sound }
 function load() {
   try {
     const c = JSON.parse(localStorage.getItem(SAVE_KEY));
-    return c?.version === 1 && CAR_KEYS.includes(c.car) ? c : null;
+    return c?.version === 1 && CAR_KEYS.includes(c.car) ? revive(c) : null;
   } catch {
     return null;
   }
@@ -80,8 +85,8 @@ const menu = new Menu(document.getElementById('menu'), {
   title: () => menu.title(career),
   race: startRace,
   save,
-  stage: (shot) => garage.show(shot),
-  showCar: (key, hp) => garage.park(key, hp),
+  stage: (shot, focus) => garage.show(shot, focus),
+  showCar: (key, hp, gear) => garage.park(key, hp, false, gear),
   work: (part) => garage.work(part),
   mute: () => setMuted(!isMuted()),
   unpause: () => setPaused(false),
@@ -112,15 +117,20 @@ async function startRace(offer) {
   mode = 'leaving';
   startAudio();
   menu.hide();
+  skip.hidden = garage.still;
   await garage.leave();
+  skip.hidden = true;
+  play('splash');
+  await splash.cover();
   const entrants = makeEntrants(career, offer);
   const toughest = entrants.filter((e) => !e.player).sort((x, y) => y.skill - x.skill)[0];
-  loading.innerHTML = '<p></p><b></b><q></q><small></small>';
+  loading.innerHTML = '<p></p><b></b><q></q><small></small><i></i>';
   const [tier, name, quote, by] = loading.children;
-  tier.textContent = TIERS[offer.tier].name;
+  tier.textContent = `${TIERS[offer.tier].name}, ${TIERS[offer.tier].laps} putaran`;
   name.textContent = TRACKS[offer.track].name;
   quote.textContent = sloganOf(toughest.id);
   by.textContent = `di bak ${toughest.name}`;
+  loading.className = 'over';
   loading.hidden = false;
   await nextFrame();
   // One car model per frame keeps the page responsive
@@ -136,11 +146,16 @@ async function startRace(offer) {
   garage.hush();
   session = { offer, race, view, hud, sound: new RaceSound(race, view) };
   renderer.compile(view.scene, view.camera);
+  // The first picture is ready before the wiper clears the view
+  view.update(0, 1);
+  view.render();
+  await nextFrame();
   loading.hidden = true;
   controls.enable(true);
   mode = 'race';
   lag = 0;
   slow = 0;
+  splash.wipe();
 }
 
 function setPaused(on) {
@@ -174,12 +189,14 @@ function finishRace() {
   controls.gamepads.swallow(700);
   fitResolution(1);
   play(p.dead || p.place > 2 ? 'lose' : 'win');
+  splash.fill();
   view.dispose();
   session = null;
   mode = 'menu';
   garage.back();
-  garage.park(career.car, career.hp, true);
+  garage.park(career.car, career.hp, true, gearOf(career));
   menu.result(career, report, race.order);
+  splash.wipe();
 }
 
 /* ---------- race events ---------- */
@@ -243,11 +260,12 @@ addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyN') setMuted(!isMuted());
   if (e.code === 'KeyL' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) fill();
-  if (mode === 'leaving') return;
-  if (!session) return;
+  if (mode === 'leaving') garage.skip();
+  if (mode === 'leaving' || !session) return;
   if (e.code === 'KeyP' || e.code === 'Escape') setPaused(mode === 'race');
   if (e.code === 'KeyR' && !e.repeat) respawnPlayer();
 });
+addEventListener('pointerdown', () => { if (mode === 'leaving') garage.skip(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'race') setPaused(true);
 });
@@ -264,7 +282,9 @@ function readGamepad(dt) {
   if (mode === 'race') {
     if (pad.pressed.has(PAUSE)) setPaused(true);
     else if (pad.pressed.has(RESPAWN)) respawnPlayer();
-  } else if (mode !== 'leaving' && pad.joy) menu.pad(pad, dt);
+  } else if (mode === 'leaving') {
+    if (pad.pressed.size) garage.skip();
+  } else if (pad.joy) menu.pad(pad, dt);
 }
 
 const clock = new THREE.Clock();
@@ -296,7 +316,7 @@ function frame() {
   }
 }
 
-garage.park(career?.car ?? 'mn128', career?.hp);
+garage.park(career?.car ?? 'mn128', career?.hp, true, career ? gearOf(career) : SHOWPIECE);
 menu.title(career);
 frame();
 loading.hidden = true;

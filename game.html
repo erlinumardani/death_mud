@@ -9,9 +9,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Lumpur Maut" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-  <meta name="theme-color" content="#15100c" />
+  <meta name="theme-color" content="#0d0a08" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;900&family=Shrikhand&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Saira+Extra+Condensed:wght@800;900&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik+Dirt&text=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789%21-%2B&display=swap" />
   <script>
     // Simple local servers send no caching rules, so there every load gets a fresh version (see index.html).
     // The published site lets the browser check each file and keep what has not changed.
@@ -20,8 +21,8 @@
       const v = location.protocol === 'https:' ? '' : `?v=${Date.now()}`;
       const modules = [
         'batCar', 'carBody', 'chassisAndWheels', 'crawlerChassis', 'crawlers', 'materials', 'monsterTruck', 'shapes',
-        'game/audio', 'game/career', 'game/cars', 'game/controls', 'game/damage', 'game/effects', 'game/fullscreen', 'game/gamepad', 'game/garage', 'game/ground', 'game/hud', 'game/icons',
-        'game/loose', 'game/main', 'game/menu', 'game/props', 'game/race', 'game/raceSound', 'game/raceView', 'game/ride', 'game/synth', 'game/tracks', 'game/vehicles',
+        'game/audio', 'game/career', 'game/cars', 'game/controls', 'game/damage', 'game/effects', 'game/fullscreen', 'game/gamepad', 'game/garage', 'game/gear', 'game/ground', 'game/hud', 'game/icons',
+        'game/loose', 'game/main', 'game/menu', 'game/mud', 'game/props', 'game/race', 'game/raceSound', 'game/raceView', 'game/ride', 'game/room', 'game/synth', 'game/tracks', 'game/vehicles',
         'game/wear', 'game/world',
       ];
       const imports = {
@@ -39,7 +40,9 @@
   <div id="hud" hidden></div>
   <div id="touch" hidden></div>
   <main id="menu"></main>
-  <div id="loading" role="status"><b>Lumpur Maut</b><small>Membuka bengkel</small></div>
+  <canvas id="splash" hidden></canvas>
+  <p id="skip" hidden>Tekan apa saja untuk lewati</p>
+  <div id="loading" role="status"><b>Lumpur Maut</b><small>Membuka bengkel</small><i></i></div>
   <script type="module">import './src/game/main.js';</script>
 </body>
 </html>

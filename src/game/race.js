@@ -8,6 +8,8 @@ const CAR_R = 1.4;
 const CAR_OFFSETS = [-1.05, 1.05];
 const GUN_INTERVAL = 0.11;
 const BULLET_SPEED = 95;
+export const RESPAWN = 30; // seconds until a supply crate stands on the track again
+export const MAX_MISSILES = 8;
 const PICKUP_KINDS = ['ammo', 'turbo', 'cash', 'repair', 'ammo', 'missile', 'cash', 'turbo', 'mines'];
 const LOOT = ['cash', 'ammo', 'cash', 'repair', 'turbo'];
 
@@ -330,7 +332,7 @@ export class Race {
       for (const c of this.cars) {
         if (c === b.owner || c.dead || Math.abs(c.y + 0.8 - b.y) > 1.6) continue;
         if ((c.x - b.x) ** 2 + (c.z - b.z) ** 2 < 3.4) {
-          this.damage(c, (b.owner.player ? 2.1 : 1.05) * b.owner.stats.gun, b.owner);
+          this.damage(c, (b.owner.player ? 2.1 : 1) * b.owner.stats.gun, b.owner);
           this.emit('hit', { x: b.x, z: b.z, y: b.y, car: c });
           return false;
         }
@@ -391,7 +393,7 @@ export class Race {
         || track.boulders.some((b) => (b.x - m.x) ** 2 + (b.z - m.z) ** 2 < b.r * b.r)
         || this.drums.some((d) => !d.dead && (d.x - m.x) ** 2 + (d.z - m.z) ** 2 < 1.4);
       if (!hit && !solid && m.life > 0) return true;
-      this.blast(m.x, m.z, m.y, { radius: 5.2, damage: m.owner.player ? 34 : 19, by: m.owner, size: 1.3, spare: m.owner });
+      this.blast(m.x, m.z, m.y, { radius: 5.2, damage: (m.owner.player ? 34 : 18) * m.owner.stats.launcher, by: m.owner, size: 1.3, spare: m.owner });
       return false;
     });
   }
@@ -463,19 +465,22 @@ export class Race {
       if (p.loot) p.ttl -= DT;
       if (p.wait > 0) {
         p.wait -= DT;
-        if (p.wait <= 0 && !p.loot) p.open = false;
+        if (p.wait <= 0 && !p.loot) {
+          p.open = false;
+          this.emit('restock', { pickup: p, x: p.x, z: p.z, y: p.y });
+        }
         continue;
       }
       const c = this.cars.find((k) => !k.dead && !k.finished && k.y - p.y < 1.6 && (k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 6.5);
       if (!c) continue;
       if (p.loot) p.ttl = 0;
       if (!p.open) this.emit('smash', { x: p.x, z: p.z, y: p.y, vx: c.vx * 0.35, vz: c.vz * 0.35 });
-      p.wait = 11;
+      p.wait = RESPAWN;
       if (p.kind === 'ammo') c.ammo = Math.min(100, c.ammo + 45);
       if (p.kind === 'turbo') c.turbo = Math.min(100, c.turbo + 45);
       if (p.kind === 'repair') c.hp = Math.min(100, c.hp + 22);
       if (p.kind === 'mines') c.mines = Math.min(9, c.mines + 2);
-      if (p.kind === 'missile') c.missiles = Math.min(6, c.missiles + 1);
+      if (p.kind === 'missile') c.missiles = Math.min(MAX_MISSILES, c.missiles + 1);
       if (p.kind === 'cash') c.cash += 60;
       this.emit('pickup', { car: c, kind: p.kind, x: p.x, z: p.z });
     }

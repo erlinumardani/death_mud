@@ -8,7 +8,7 @@ const LOUD = {
   shot: 0.42, hit: 0.4, ricochet: 0.2, dirt: 0.22, drum: 0.45, crash: 0.75, bump: 0.5, glass: 0.34, wood: 0.6, stone: 0.6, rubber: 0.6, snow: 0.6,
   explode: 1.15, boom: 0.95, pop: 0.42, launch: 0.6, smash: 0.6, land: 0.6, mine: 0.4, part: 0.55, zap: 0.24, alarm: 0.1,
   ammo: 0.42, repair: 0.42, turbo: 0.3, missile: 0.5, mines: 0.42, cash: 0.32, click: 0.22, deny: 0.34, count: 0.26, go: 0.36, lap: 0.3,
-  win: 0.5, lose: 0.4, weld: 0.3, ratchet: 0.3, starter: 0.13, plate: 0.3, clank: 0.3, handbrake: 0.2,
+  win: 0.5, lose: 0.4, weld: 0.3, ratchet: 0.3, starter: 0.13, plate: 0.3, clank: 0.3, handbrake: 0.2, splash: 0.42,
 };
 // Sounds heard often come in several takes
 const TAKES = { shot: 5, hit: 5, ricochet: 4, dirt: 3, crash: 4, bump: 4, glass: 2, wood: 2, stone: 3, rubber: 2, snow: 2, explode: 2, boom: 3, pop: 4, smash: 3, land: 2, part: 3, zap: 3, plate: 3 };
@@ -26,7 +26,7 @@ let running = 0;
 /* ---------- rendering ---------- */
 
 function renderAll() {
-  const jobs = ['click', 'deny', 'cash', 'echo/hall', 'hall', 'starter', 'shutter', 'plate', 'clank', 'handbrake', 'table', 'hoist', 'weld', 'ratchet', 'count', 'go'].map((name) => [name, 0]);
+  const jobs = ['click', 'deny', 'cash', 'echo/hall', 'hall', 'starter', 'shutter', 'plate', 'clank', 'handbrake', 'table', 'hoist', 'weld', 'ratchet', 'count', 'go', 'splash'].map((name) => [name, 0]);
   const known = new Set(jobs.map(([n]) => n));
   const add = (name, variant = 0) => jobs.push([name, variant]);
   for (const name of Object.keys(LOUD)) if (!known.has(name) && !['win', 'lose'].includes(name)) add(name);

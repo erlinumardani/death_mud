@@ -9,6 +9,9 @@ import { buildRcController } from './rcController.js';
 import { buildCrawler, CRAWLER_VARIANTS } from './crawlers.js';
 import { buildMonsterTruck, LIVERIES } from './monsterTruck.js';
 import { buildBatCar, NOZZLE } from './batCar.js';
+import { paintTextures } from './game/mud.js';
+
+paintTextures(); // mud for the panels, as in the game
 
 const canvas = document.getElementById('scene-canvas');
 
@@ -27,8 +30,8 @@ renderer.toneMappingExposure = 1.18;
 
 // Scene & Studio Environment reflections (makes metallic alloy & chrome springs pop)
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d1017);
-scene.fog = new THREE.FogExp2(0x0d1017, 0.042);
+scene.background = new THREE.Color(0x15100c);
+scene.fog = new THREE.FogExp2(0x15100c, 0.046);
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 const envRT = pmremGenerator.fromScene(new RoomEnvironment(renderer), 0.04);
@@ -89,7 +92,7 @@ controls.target.copy(CAMERA_PRESETS.hero.target);
 controls.update();
 
 // Studio Lighting
-const hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x1a1e28, 0.75);
+const hemiLight = new THREE.HemisphereLight(0xe9e6e2, 0x2a1d13, 0.8);
 scene.add(hemiLight);
 
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -113,50 +116,72 @@ const fillLight = new THREE.DirectionalLight(0xffe6c7, 0.55);
 fillLight.position.set(-4.0, 2.5, 3.5);
 scene.add(fillLight);
 
-// Studio Turntable Floor
+// Workshop floor: dried mud with tyre marks, and a steel plate ringed by hazard stripes
+function muddyFloor() {
+  const size = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3a2a1e';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 900; i += 1) {
+    ctx.globalAlpha = 0.05 + Math.random() * 0.12;
+    ctx.fillStyle = i % 3 ? '#1b110a' : '#6b4b32';
+    ctx.beginPath();
+    ctx.ellipse(Math.random() * size, Math.random() * size, 4 + Math.random() ** 3 * 90, 3 + Math.random() ** 3 * 46, Math.random() * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Two pairs of tracks that cross under the car
+  ctx.fillStyle = '#120a05';
+  for (const [turn, shift] of [[0.35, 0], [-0.9, 60]]) {
+    ctx.save();
+    ctx.translate(size / 2 + shift, size / 2);
+    ctx.rotate(turn);
+    for (const side of [-46, 46]) {
+      for (let y = -size; y < size; y += 15) {
+        ctx.globalAlpha = 0.28 + Math.random() * 0.3;
+        ctx.fillRect(side - 15, y, 13, 8);
+        ctx.fillRect(side + 2, y + 7, 13, 8);
+      }
+    }
+    ctx.restore();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
 const floorGroup = new THREE.Group();
 const groundMesh = new THREE.Mesh(
   new THREE.CircleGeometry(18, 64),
-  new THREE.MeshStandardMaterial({
-    color: 0x12151e,
-    roughness: 0.78,
-    metalness: 0.15,
-  })
+  new THREE.MeshStandardMaterial({ map: muddyFloor(), roughness: 0.85, metalness: 0, envMapIntensity: 0.5 })
 );
 groundMesh.rotation.x = -Math.PI / 2;
+groundMesh.position.y = -0.012;
 groundMesh.receiveShadow = true;
 floorGroup.add(groundMesh);
 
-// Turntable Accent Ring
-const ringMesh = new THREE.Mesh(
-  new THREE.RingGeometry(2.52, 2.60, 72),
-  new THREE.MeshBasicMaterial({
-    color: 0xf4c430,
-    transparent: true,
-    opacity: 0.42,
-    side: THREE.DoubleSide,
-  })
-);
+const stripes = new THREE.RingGeometry(2.62, 2.86, 72).toNonIndexed();
+const stripeColors = [];
+for (let i = 0; i < 72; i += 1) {
+  const c = new THREE.Color(i % 4 < 2 ? 0xe07a00 : 0x0d0907);
+  for (let k = 0; k < 6; k += 1) stripeColors.push(c.r, c.g, c.b);
+}
+stripes.setAttribute('color', new THREE.Float32BufferAttribute(stripeColors, 3));
+const ringMesh = new THREE.Mesh(stripes, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.4 }));
 ringMesh.rotation.x = -Math.PI / 2;
-ringMesh.position.y = 0.003;
+ringMesh.position.y = -0.005;
+ringMesh.receiveShadow = true;
 floorGroup.add(ringMesh);
 
 const innerDisk = new THREE.Mesh(
-  new THREE.CircleGeometry(2.52, 72),
-  new THREE.MeshStandardMaterial({
-    color: 0x181c27,
-    roughness: 0.55,
-    metalness: 0.35,
-  })
+  new THREE.CircleGeometry(2.62, 72),
+  new THREE.MeshStandardMaterial({ color: 0x2b231d, roughness: 0.62, metalness: 0.2, envMapIntensity: 0.6 })
 );
 innerDisk.rotation.x = -Math.PI / 2;
-innerDisk.position.y = 0.001;
 innerDisk.receiveShadow = true;
 floorGroup.add(innerDisk);
-
-const gridHelper = new THREE.GridHelper(16, 24, 0x2a3142, 0x1c212e);
-gridHelper.position.y = 0.002;
-floorGroup.add(gridHelper);
 scene.add(floorGroup);
 
 // Build Materials & RC Car Assembly
@@ -330,14 +355,18 @@ function goToPreset(presetKey) {
   camButtons.forEach((b) => b.classList.toggle('active', b.dataset.cam === presetKey));
   const endPos = preset.pos.clone();
   const endTarget = preset.target.clone();
-  if (longLens) {
-    // Back off in narrow windows so the whole car stays in frame
-    const fit = THREE.MathUtils.clamp(1.3 / camera.aspect, 1, 1.75);
-    endPos.sub(endTarget).multiplyScalar(fit).add(endTarget);
-  }
-  // A longer lens gives these models the flatter perspective of the product photo
-  controls.maxDistance = longLens ? 17 : 11.5;
-  camera.fov = longLens ? 31 : 42;
+  // A longer lens gives the other models the flatter perspective of the product photo. Tall windows get a wider
+  // one and step back until the whole car fits.
+  const tall = camera.aspect < 0.8;
+  const lens = longLens ? 31 : 42;
+  camera.fov = tall ? lens + 16 : lens;
+  const width = (fov, aspect) => Math.tan(THREE.MathUtils.degToRad(fov / 2)) * aspect;
+  const fit = THREE.MathUtils.clamp(width(lens, 1.3) / width(camera.fov, camera.aspect), 1, 1.75);
+  if (longLens || tall) endPos.sub(endTarget).multiplyScalar(fit).add(endTarget);
+  // Above the switches, which take the lower part of a tall window
+  if (tall) camera.setViewOffset(window.innerWidth, window.innerHeight, 0, window.innerHeight * 0.06, window.innerWidth, window.innerHeight);
+  else camera.clearViewOffset();
+  controls.maxDistance = longLens || tall ? 17 : 11.5;
   camera.updateProjectionMatrix();
   state.camTransition = {
     startPos: camera.position.clone(),
@@ -394,7 +423,10 @@ function selectModel(key) {
   btnSpray.hidden = !sprays;
   liveryRow.hidden = !vehicle.setLivery;
   rearCamButton.textContent = sprays ? 'Spray Jet' : 'Belakang';
-  modelButtons.forEach((b) => b.classList.toggle('active', b.dataset.model === key));
+  modelButtons.forEach((b) => {
+    b.classList.toggle('active', b.dataset.model === key);
+    if (b.dataset.model === key) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+  });
   updateHash();
   goToPreset('hero');
 }
@@ -414,12 +446,15 @@ function openFromHash() {
 }
 window.addEventListener('hashchange', openFromHash);
 openFromHash();
+if (state.model === 'spray' && camera.aspect < 0.8) goToPreset('hero');
 
 // Resize handler
 window.addEventListener('resize', () => {
+  const was = camera.aspect < 0.8;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (was !== camera.aspect < 0.8 || was) goToPreset(document.querySelector('.cam-btn.active')?.dataset.cam ?? 'hero');
 });
 
 // Animation Loop

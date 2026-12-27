@@ -96,11 +96,13 @@ class Spring {
 }
 
 export class Ride {
-  constructor(key, hp, fx) {
+  constructor(key, hp, fx, gear) {
     this.key = key;
     this.fx = fx;
     this.model = getShowModel(key);
     this.model.rest();
+    this.wear(gear);
+    this.gunV = 0; // barrels that were just fitted get a test turn
     this.car = new THREE.Group();
     this.car.add(this.model.root);
     this.slot = new THREE.Group();
@@ -142,6 +144,14 @@ export class Ride {
     this.heave.reset(this.slot.position.y);
     this.pitch.reset(this.slot.rotation.x);
     this.roll.reset(0);
+  }
+
+  // Puts on the parts of its upgrades; returns where something changed
+  wear(gear, options) {
+    const { model } = this;
+    const changed = model.gear.fit(gear, options);
+    model.root.position.y = model.gear.rise;
+    return changed;
   }
 
   /* ----- the driver ----- */
@@ -310,6 +320,10 @@ export class Ride {
     model.bodyGroup.rotation.set(pitch, 0, roll + shake);
     model.shocksGroup.position.y = lift * 0.45;
     model.shocksGroup.scale.y = 1 - lift * 0.25;
+
+    model.gear.update(dt);
+    this.gunV *= Math.exp(-dt * 1.7);
+    for (const b of model.gear.barrels) b.rotation.z += this.gunV * dt;
 
     // Lights come on with the engine and fade after it
     const lit = on || glow ? 1 : this.motor === 'crank' ? 0.35 : 0;

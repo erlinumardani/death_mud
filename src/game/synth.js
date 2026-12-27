@@ -469,6 +469,17 @@ const SOUNDS = {
     shower(out, 0.01, 0.24, 26, (t, g) => snap(out, t, 0.0015, between(1500, 5200), g * 0.35), 1.6);
     return level(out);
   },
+  // Mud against the windscreen: wet slaps in quick succession, then drops
+  splash() {
+    const out = silence(1);
+    const slap = (at, size, g) => {
+      thump(out, at, 150 * size, 58, 0.03, 0.55 * g);
+      mix(out, shape(filter(noise(0.16), 'band', (t) => 420 + 1900 * size * Math.exp(-t / 0.03), 1.1), (t) => Math.min(1, t / 0.003) * Math.exp(-t / 0.045)), 1.5 * g, at);
+    };
+    for (let i = 0; i < 9; i += 1) slap(i * 0.042 + rand() * 0.02, between(0.7, 1.3), i === 0 ? 1 : between(0.35, 0.85));
+    shower(out, 0.12, 0.7, 34, (t, g) => mix(out, shape(filter(noise(0.03), 'band', between(900, 3400), 2.4), decay(0.007)), g * 0.4, t), 1.4);
+    return level(drive(out, 1.3));
+  },
   drum() {
     const out = silence(1.1);
     snap(out, 0, 0.002, 7000, 0.8);

@@ -200,7 +200,7 @@ export class RaceView {
   }
 
   addCar(c) {
-    const model = createRaceCar(c.car, c.player ? null : c.color);
+    const model = createRaceCar(c.car, c.player ? null : c.color, c.gear);
     this.scene.add(model.group);
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(2.6, 2.82, 48).rotateX(-Math.PI / 2),
@@ -298,6 +298,9 @@ export class RaceView {
       for (let i = 0; i < 12; i += 1) fx.add(e.x, 1, e.z, { v: [rnd(11), 5 + rnd(5), rnd(11)], from: color, size: 0.5, life: 0.5, frame: FRAME.glow, glow: 1, gravity: 8, drag: 1.5 });
     } else if (e.type === 'respawn') {
       this.puff(e.car, 10, 6);
+    } else if (e.type === 'restock') {
+      const item = this.items.get(e.pickup);
+      if (item) item.since = this.time;
     }
   }
 
@@ -307,7 +310,7 @@ export class RaceView {
     while (v.lost < 3) this.tearOff(v, 1.6);
     v.wear.burnOut();
     v.body.rotation.x = 0.07;
-    v.pod.visible = false;
+    v.launcher.visible = false;
     for (const w of [v.wheels[0], v.wheels[3]]) {
       this.scene.attach(w.steer);
       this.flyers.push({ o: w.steer, vx: c.vx * 0.6 + rnd(16), vy: 10 + Math.random() * 7, vz: c.vz * 0.6 + rnd(16), spin: 9 + Math.random() * 9, tip: rnd(5), r: w.radius, trail: 1.3 });
@@ -726,8 +729,25 @@ export class RaceView {
         scene.add(crate, coin);
         items.set(p, (item = { crate, coin, look }));
       }
+      // A taken supply is gone; the next crate drops from the sky once its time is up
       const here = p.wait <= 0 || p.loot;
       item.crate.visible = here && !p.open;
+      if (item.since !== undefined) {
+        const t = this.time - item.since;
+        const fall = Math.max(0, 1 - (t / 0.38) ** 2);
+        const hop = t > 0.38 ? Math.max(0, Math.sin((t - 0.38) * 12)) * Math.exp(-(t - 0.38) * 6) : 0;
+        item.crate.position.y = p.y + 0.6 + fall * 9 + hop * 0.7;
+        item.crate.rotation.z = fall * 0.7;
+        if (!fall && !item.landed && this.near(p.x, p.z)) {
+          item.landed = true;
+          for (let i = 0; i < 7; i += 1) this.fx.dust(p.x + rnd(1.6), p.y + 0.2, p.z + rnd(1.6), 1, this.theme.dust, [rnd(6), 1.2, rnd(6)], 0.45, 0.8);
+        }
+        if (t > 1.2) {
+          item.crate.position.y = p.y + 0.6;
+          item.since = undefined;
+          item.landed = false;
+        }
+      }
       item.coin.visible = here && p.open && !(p.loot && p.ttl < 3 && Math.sin(this.time * 22) < 0);
       if (item.coin.visible) {
         item.coin.position.set(p.x, p.y + 1.1 + Math.sin(this.time * 3 + p.s) * 0.18, p.z);

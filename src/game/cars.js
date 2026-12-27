@@ -28,11 +28,15 @@ export const CARS = {
 export const CAR_KEYS = Object.keys(CARS);
 
 export const MAX_LEVEL = 3;
+// levels: what the part is called from factory state to the last upgrade; gear.js has a model for each
 export const UPGRADES = {
-  engine: { name: 'Mesin', effect: 'Laju dan tarikan' },
-  tire: { name: 'Ban', effect: 'Cengkeraman di semua medan' },
-  armor: { name: 'Pelindung', effect: 'Tahan peluru dan benturan' },
+  gun: { name: 'Senapan', effect: 'Peluru lebih menyakitkan', levels: ['Senapan tua', 'Laras kembar', 'Gatling', 'Gatling berat'] },
+  launcher: { name: 'Peluncur', effect: 'Rudal lebih banyak dan lebih kuat', levels: ['Rel tunggal', 'Tabung kembar', 'Kotak enam', 'Menara rudal'] },
+  engine: { name: 'Mesin', effect: 'Laju dan tarikan', levels: ['Mesin bawaan', 'Corong udara', 'Turbo ganda', 'Supercharger'] },
+  tire: { name: 'Ban', effect: 'Cengkeraman di semua medan', levels: ['Ban bawaan', 'Ban lumpur', 'Ban beadlock', 'Ban paku'] },
+  armor: { name: 'Pelindung', effect: 'Tahan peluru dan benturan', levels: ['Bodi polos', 'Bemper besi', 'Pelat baja', 'Zirah perang'] },
 };
+export const FACTORY = Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, 0]));
 
 export function upgradeCost(carKey, level) {
   const base = 350 + CARS[carKey].price * 0.09;
@@ -41,7 +45,7 @@ export function upgradeCost(carKey, level) {
 
 export function carStats(carKey, up = {}) {
   const c = CARS[carKey];
-  const { engine = 0, tire = 0, armor = 0 } = up;
+  const { gun = 0, launcher = 0, engine = 0, tire = 0, armor = 0 } = up;
   return {
     vmax: c.vmax * (1 + engine * 0.035),
     accel: c.accel * (1 + engine * 0.07),
@@ -49,6 +53,8 @@ export function carStats(carKey, up = {}) {
     offroad: Math.min(0.9, c.offroad + tire * 0.07),
     armor: c.armor * (1 + armor * 0.18),
     mass: c.mass,
-    gun: c.gun,
+    gun: c.gun * (1 + gun * 0.14),
+    launcher: 1 + launcher * 0.12,
+    rockets: 1 + launcher,
   };
 }

@@ -53,7 +53,7 @@ export class Controls {
   build() {
     const button = (act, kind, label) => `<button data-act="${act}" class="${act}" style="--c:${SUPPLY[kind].color}" aria-label="${label}">${icon(supplyIcon(kind))}<span data-count="${kind}"></span></button>`;
     this.touchEl.innerHTML = `
-      <div class="tools"><button class="pause-btn">Jeda</button><button class="pad-btn">${icon('pad')}<b>Tampilkan tombol</b></button>${canFill ? `<button class="full-btn" aria-label="Layar penuh">${icon('full')}${icon('window')}</button>` : ''}</div>
+      <div class="tools"><button class="pause-btn" aria-label="Jeda">${icon('pause')}</button><button class="pad-btn">${icon('pad')}<b>Tampilkan tombol</b></button>${canFill ? `<button class="full-btn" aria-label="Layar penuh">${icon('full')}${icon('window')}</button>` : ''}</div>
       <div class="zone" aria-label="Stik kemudi"><div class="stick"><i></i></div></div>
       <div class="arms"><button data-act="brake" class="brake">Rem</button>${button('turbo', 'turbo', 'Turbo')}${button('missile', 'missile', 'Rudal')}${button('mine', 'mines', 'Ranjau')}${button('fire', 'ammo', 'Tembak')}</div>`;
     this.touchEl.addEventListener('contextmenu', (e) => e.preventDefault());

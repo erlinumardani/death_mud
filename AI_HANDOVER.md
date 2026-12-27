@@ -13,7 +13,7 @@ Proyek ini menggunakan **Vanilla ES Modules + Three.js via `importmap` CDN (`v0.
 | File | Tanggung Jawab | Export Utama |
 | :--- | :--- | :--- |
 | `index.html` | Kerangka DOM, `importmap` Three.js & `three/addons/`, preset kamera, dan panel kontrol | — |
-| `styles.css` | Tema studio gelap, HUD *glassmorphic* responsif, indikator status tombol | — |
+| `styles.css` | Tema Lumpur Maut (sama dengan `game.css`), panel kontrol responsif, indikator status tombol | — |
 | `src/materials.js` | Material PBR (`MeshPhysicalMaterial`, `MeshStandardMaterial`) dan *procedural CanvasTexture* untuk dekal & asap | `createCarMaterials()`, `createMistTexture()` |
 | `src/chassisAndWheels.js` | Konstruksi bagian bawah/mekanis (ban, tapak 3D instanced, pelek, gardan, linkage, shock heliks) | `buildChassisAndWheels(materials)`, konstanta dimensi |
 | `src/carBody.js` | Konstruksi bodi utama, geometri *custom*, *roll cage* tubular, interior, lampu LED, dan fitur efek khusus | `buildCarBody(materials)` |

@@ -11,8 +11,8 @@ Buka `http://localhost:4173/game.html`, atau tekan **Main game** di halaman kole
 
 - **Tujuan:** naik dari peringkat 20 ke puncak klasemen, lalu menangkan duel melawan Si Hantu Kawah.
 - **Trek:** lima medan offroad (gurun, rawa, tambang, salju, hutan) dan satu arena duel, masing-masing dengan cuaca, bangunan, dan rintangan sendiri. Ada lumpur, genangan, pasir, es, bebatuan, gundukan, dan lompatan.
-- **Benda di jalur:** peti suplai bisa ditembak atau ditabrak untuk membuka peluru, rudal, ranjau, turbo, perbaikan, atau uang. Drum merah meledak dan bisa menyambar drum di dekatnya. Mobil yang hancur menjatuhkan barang.
-- **Garasi:** perbaikan, tiga jenis upgrade, tukar tambah mobil, pasar gelap, dan rentenir. Karier tersimpan di browser.
+- **Benda di jalur:** peti suplai bisa ditembak atau ditabrak untuk membuka peluru, rudal, ranjau, turbo, perbaikan, atau uang. Drum merah meledak dan bisa menyambar drum di dekatnya. Mobil yang hancur menjatuhkan barang. Item yang sudah diambil menghilang, lalu petinya jatuh lagi dari langit di tempat yang sama setelah 30 detik.
+- **Garasi:** perbaikan, lima jenis upgrade, tukar tambah mobil, pasar gelap, dan rentenir. Saat berangkat, mobil keluar lewat pintu garasi (tekan apa saja untuk melewatinya). Karier tersimpan di browser.
 - **Duel terakhir:** setiap kali kalah, mobil Si Hantu Kawah sedikit melemah di duel berikutnya.
 
 | Fungsi | Keyboard | Gamepad (nama tombol Xbox) |
@@ -34,6 +34,18 @@ Buka `http://localhost:4173/game.html`, atau tekan **Main game** di halaman kole
 
 **Layar penuh:** tekan `L`, atau tombol bergambar empat sudut di menu utama, garasi, layar jeda, dan (di HP) saat balapan. Keluar dengan Esc atau gerakan kembali saat balapan otomatis menjeda balapan. Safari di iPhone tidak menyediakan layar penuh untuk halaman web, jadi di sana tombolnya tidak muncul. Sebagai gantinya, tambahkan game ke Layar Utama lewat menu Bagikan, lalu buka dari ikonnya.
 
+### Tingkat upgrade
+
+Setiap tingkat punya model 3D sendiri. Di bengkel, ketuk satu tingkat untuk mencobanya di mobil sebelum membeli. Bagian yang sama ikut terlihat di balapan, juga pada mobil lawan.
+
+| Bagian | Bawaan | Tingkat 1 | Tingkat 2 | Tingkat 3 | Pengaruh |
+| --- | --- | --- | --- | --- | --- |
+| Senapan | Senapan tua | Laras kembar | Gatling | Gatling berat | Peluru lebih menyakitkan |
+| Peluncur | Rel tunggal | Tabung kembar | Kotak enam | Menara rudal | Rudal lebih banyak dan lebih kuat |
+| Mesin | Mesin bawaan | Corong udara | Turbo ganda | Supercharger | Laju dan tarikan |
+| Ban | Ban bawaan | Ban lumpur | Ban beadlock | Ban paku | Cengkeraman di semua medan |
+| Pelindung | Bodi polos | Bemper besi | Pelat baja | Zirah perang | Tahan peluru dan benturan |
+
 ### Tahap kerusakan
 
 | Bodi | Tahap | Yang terjadi |
@@ -54,9 +66,10 @@ Kode game ada di `src/game/`:
 - Tampilan balapan: `raceView.js`, `world.js` (suasana tiap trek), `ground.js` (permukaan tanah), `props.js` (bangunan dan papan nama), `loose.js` (benda yang bisa terpental), `effects.js` (api, asap, debu, percikan), `vehicles.js` (versi ringan model 3D dan letak bagian yang bisa lepas), `wear.js` (penyok, goresan, kaca retak, jelaga)
 - Suara: `synth.js` (membuat semua suara lewat perhitungan, tanpa berkas rekaman), `audio.js` (pemutar, gema, mesin dengan girboks), `raceSound.js` (kejadian balapan ke suara)
 - Kendali: `controls.js` (keyboard dan gamepad layar), `gamepad.js` (gamepad fisik dan gerak sorotan di menu), `fullscreen.js` (layar penuh)
-- Garasi dan antarmuka: `garage.js`, `ride.js` (cara mobil menyala, berbelok, mengerem, dan mengayun di garasi), `menu.js`, `hud.js`, `icons.js`, `main.js`
+- Garasi: `garage.js` (kamera, pengerjaan, mobil masuk dan keluar), `room.js` (ruangan bengkel dan halaman di luar pintu), `ride.js` (cara mobil menyala, berbelok, mengerem, dan mengayun), `gear.js` (model senjata, peluncur, mesin, ban, dan pelindung per tingkat, dipakai di garasi dan balapan)
+- Antarmuka: `menu.js`, `hud.js`, `icons.js`, `mud.js` (tekstur lumpur dan percikan yang menutup layar saat berangkat), `main.js`
 
-File baru harus ditambahkan ke daftar `modules` di `game.html`.
+File baru harus ditambahkan ke daftar `modules` di `game.html` (dan di `index.html` jika dipakai halaman koleksi).
 
 ## Fitur Utama
 
@@ -68,7 +81,7 @@ File baru harus ditambahkan ke daftar `modules` di `game.html`.
   - Unit *spray jet* belakang dengan cincin LED merah/magenta menyala, tutup tangki air, sirip sayap belakang, dan partikel uap/asap pink-ungu.
   - Model **Remot RC** *pistol-grip* opsional yang dapat ditampilkan di sebelah mobil.
 - **Kontrol Interaktif**:
-  - **Preset Kamera**: `3/4 Hero`, `Depan`, `Samping`, `Spray Jet`, dan `Atas`.
+  - **Preset Kamera**: `3/4`, `Depan`, `Samping`, `Spray Jet`, dan `Atas`.
   - **Toggle**: `Spray Jet LED`, `Lampu LED`, `Putar Roda`, `Remot RC`, `Auto Putar`, dan `Tes Suspensi`.
   - **Slider Belok Depan**: Mengatur sudut belok roda depan dan pergerakan batang kemudi (`-28°` s.d. `+28°`).
   - **Navigasi Mouse/Trackpad**: Seret kiri untuk memutar, *scroll* untuk *zoom*, klik kanan + seret untuk menggeser (*pan*).
@@ -80,7 +93,7 @@ File baru harus ditambahkan ke daftar `modules` di `game.html`.
 ```text
 rc-spray-jet-3d/
 ├── index.html              # Halaman utama & importmap Three.js CDN
-├── styles.css              # Tampilan studio gelap & HUD kontrol
+├── styles.css              # Tampilan halaman koleksi (tema sama dengan game)
 ├── README.md               # Panduan menjalankan proyek secara lokal
 ├── AI_HANDOVER.md          # Dokumen handover arsitektur untuk AI lain
 └── src/

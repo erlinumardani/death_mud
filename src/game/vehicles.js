@@ -1,7 +1,6 @@
 // Turns the detailed showcase models into light race meshes.
 // Vertices closer than a pixel in the race view are welded and plain materials share one mesh.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createCarMaterials } from '../materials.js';
 import { buildChassisAndWheels } from '../chassisAndWheels.js';
 import { buildCarBody } from '../carBody.js';
@@ -9,6 +8,7 @@ import { buildCrawler } from '../crawlers.js';
 import { buildMonsterTruck } from '../monsterTruck.js';
 import { buildBatCar } from '../batCar.js';
 import { Wear } from './wear.js';
+import { Gear, NO_GEAR, raceGear, surface } from './gear.js';
 
 const CELL = 0.05;
 let materials;
@@ -90,8 +90,18 @@ function prepare(key, model) {
     setLost(n) {
       model.lost = n;
       parts.forEach((list, i) => list.forEach((o) => { o.visible = i >= n; }));
+      model.gear?.settle(n);
     },
   });
+  // Weapons and tyres hang on nodes that line up with the car whatever way the parts under them are turned
+  const node = (parent, at) => {
+    const n = new THREE.Group();
+    n.userData.gear = true;
+    new THREE.Matrix4().copy(parent.matrixWorld).invert().multiply(new THREE.Matrix4().makeTranslation(at.x, at.y, at.z)).decompose(n.position, n.quaternion, n.scale);
+    parent.add(n);
+    return n;
+  };
+  model.gear = new Gear(key, node(model.bodyGroup, new THREE.Vector3()), wheelSpinners.map((w, i) => ({ node: node(w, hubs[i]), side: Math.sign(hubs[i].x) })), (m) => wear.material(m));
   return model;
 }
 
@@ -228,7 +238,7 @@ function weld(root, base, skip) {
   const matrix = new THREE.Matrix4();
   const instance = new THREE.Matrix4();
   const visit = (o) => {
-    if (!o.visible || skip.has(o)) return;
+    if (!o.visible || skip.has(o) || o.userData.gear) return;
     if (o.isMesh && o.geometry.attributes.normal) {
       matrix.multiplyMatrices(inverse, o.matrixWorld);
       if (o.isInstancedMesh) {
@@ -244,45 +254,6 @@ function weld(root, base, skip) {
   return welder.build();
 }
 
-/* ---------- guns ---------- */
-
-function painted(geo, color, x, y, z) {
-  const g = geo.toNonIndexed().translate(x, y, z);
-  g.deleteAttribute('uv');
-  const c = new THREE.Color(color);
-  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
-  return g;
-}
-const tube = (r, l, seg = 10) => new THREE.CylinderGeometry(r, r, l, seg).rotateX(Math.PI / 2);
-
-let gunParts = null;
-function weapons() {
-  gunParts ??= {
-    housing: mergeGeometries([
-      painted(new THREE.BoxGeometry(0.3, 0.26, 0.74), 0x34373a, 0, 0.18, -0.1), painted(new THREE.BoxGeometry(0.36, 0.1, 0.3), 0x8c1d14, 0, 0.32, -0.2),
-      painted(new THREE.BoxGeometry(0.2, 0.14, 0.4), 0x54503f, 0.22, 0.14, -0.16),
-    ]),
-    barrels: mergeGeometries([0, 1, 2, 3].map((i) => painted(tube(0.036, 0.9, 7), 0x8d9296, Math.cos(i * 1.57) * 0.065, Math.sin(i * 1.57) * 0.065, 0.35))
-      .concat(painted(tube(0.12, 0.08), 0x34373a, 0, 0, 0.62), painted(tube(0.12, 0.08), 0x34373a, 0, 0, 0.25))),
-    pod: mergeGeometries([
-      painted(new THREE.BoxGeometry(0.92, 0.42, 0.95), 0x4d5334, 0, 0.26, 0),
-      ...[-0.3, 0, 0.3].flatMap((x) => [painted(tube(0.125, 1.04, 12), 0x1b1c18, x, 0.27, 0.02), painted(new THREE.ConeGeometry(0.1, 0.24, 10).rotateX(Math.PI / 2), 0xc93a22, x, 0.27, 0.55)]),
-    ]),
-  };
-  return gunParts;
-}
-
-// Highest point of the body near a spot, so that the guns sit on whatever hood or roof the car has
-function topAt(body, x, z, r, lost = 0) {
-  let top = 0;
-  for (const { levels } of body) {
-    const p = levels[lost].attributes.position;
-    const end = Math.min(p.count, levels[lost].drawRange.count);
-    for (let i = 0; i < end; i += 1) if (Math.abs(p.getX(i) - x) < r && Math.abs(p.getZ(i) - z) < r && p.getY(i) > top) top = p.getY(i);
-  }
-  return top;
-}
-
 function bake(key) {
   const model = getShowModel(key);
   const { root, wheelSpinners, steerParts = [] } = model;
@@ -290,6 +261,8 @@ function bake(key) {
   const { lost } = model;
   model.setLost(0);
   model.rest();
+  const { y: rise } = root.position;
+  root.position.y = 0;
   root.removeFromParent();
   root.updateMatrixWorld(true);
   const wheels = wheelSpinners.map((spinner) => {
@@ -306,6 +279,7 @@ function bake(key) {
     const wheel = wheels.find((w) => w.spinner.parent === part.parent);
     guards[Math.sign(wheel.center.x)] = weld(part, wheel.base, new Set());
   }
+  root.position.y = rise;
   parent?.add(root);
   model.setLost(lost);
   const rivalSkins = new Map();
@@ -314,20 +288,13 @@ function bake(key) {
     for (const { material } of body) if (material.isMeshPhysicalMaterial && material.map) rivalSkins.set(material, material.clone());
     model.setLivery('red');
   }
-  const front = Math.max(...wheels.map((w) => w.center.z));
-  const gunZ = front * 0.72;
-  const mounts = {
-    front: Math.max(...body.map(({ geo }) => { geo.computeBoundingBox(); return geo.boundingBox.max.z; })),
-    guns: [-0.44, 0.44].map((x) => [x, topAt(body, x, gunZ, 0.24), gunZ]),
-    // The missile rack sinks when the roof under it is gone
-    pods: [0, 1, 2, 3].map((n) => topAt(body, 0, -0.35, 0.42, n)),
-  };
-  return { rivalSkins, body, sides, guards, mounts, wheels: wheels.map((w) => w.center) };
+  const front = Math.max(...body.map(({ geo }) => { geo.computeBoundingBox(); return geo.boundingBox.max.z; }));
+  return { rivalSkins, body, sides, guards, front, wheels: wheels.map((w) => w.center) };
 }
 
-// Race car, repainted when a colour is given:
+// Race car, repainted when a colour is given, with the parts of its upgrades (see gear.js):
 // { group, body, wheels: [{ steer, spin, front }], barrels, pod, muzzles, front, wear, setLost(n), piece(n) }
-export function createRaceCar(key, color = null) {
+export function createRaceCar(key, color = null, gear = NO_GEAR) {
   const baked = (light[key] ??= bake(key));
   let paint = plain.paint;
   if (color) {
@@ -346,6 +313,7 @@ export function createRaceCar(key, color = null) {
     }
     return g;
   };
+  const kit = raceGear(key, gear);
   const group = new THREE.Group();
   group.rotation.order = 'YXZ';
   const wear = new Wear(1 + Math.random() * 9);
@@ -358,34 +326,43 @@ export function createRaceCar(key, color = null) {
     const steer = new THREE.Group();
     steer.position.copy(center);
     const spin = make(baked.sides[Math.sign(center.x)]);
+    if (kit.tyre) {
+      const tyre = new THREE.Mesh(kit.tyre, surface('matte'));
+      tyre.castShadow = true;
+      if (center.x < 0) tyre.rotation.y = Math.PI;
+      spin.add(tyre);
+    }
     steer.add(spin);
     const guard = center.z > 0 && baked.guards[Math.sign(center.x)];
     if (guard) steer.add(make(guard, worn));
     group.add(steer);
     return { steer, spin, front: center.z > 0, x: center.x, z: center.z, radius: center.y };
   });
-  const { housing, barrels: barrelGeo, pod: podGeo } = weapons();
-  const arm = (geo, [x, y, z]) => {
-    const mesh = new THREE.Mesh(geo, worn(plain.metal));
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    body.add(mesh);
+  const arm = (geo, to = body, bin = 'metal') => {
+    const mesh = new THREE.Mesh(geo, bin === 'glow' ? surface(bin) : worn(surface(bin)));
+    mesh.castShadow = bin !== 'glow';
+    to.add(mesh);
     return mesh;
   };
-  const { guns, pods, front } = baked.mounts;
-  const barrels = guns.map((at) => {
-    arm(housing, at);
-    return arm(barrelGeo, [at[0], at[1] + 0.18, at[2] + 0.2]);
+  for (const { bin, geo } of kit.body) arm(geo, body, bin);
+  const barrels = kit.barrels.map(({ geo, at, s }) => {
+    const mesh = arm(geo);
+    mesh.position.set(...at);
+    mesh.scale.setScalar(s);
+    return mesh;
   });
-  const podMesh = arm(podGeo, [0, pods[0], -0.35]);
-  podMesh.scale.setScalar(0.78);
+  // The rockets are drawn apart from the launcher, which stays when they are used up
+  const launcher = arm(kit.launcher, body, 'matte');
+  const pod = arm(kit.load, launcher, 'matte');
+  launcher.position.y = kit.roof[0];
+  const { front } = baked;
   Object.assign(wear.size, { x: Math.max(...baked.wheels.map((w) => Math.abs(w.x))) * 0.95, z: front - 0.15 });
   return {
-    group, body, wheels, barrels, pod: podMesh, muzzles: guns.map(([x, y, z]) => [x, y + 0.18, z + 1]), front, wear,
-    hood: [0, guns[0][1], guns[0][2]],
+    group, body, wheels, barrels, pod, launcher, muzzles: kit.muzzles, front, wear,
+    hood: kit.hood,
     setLost(n) {
       shell.forEach((mesh, i) => { mesh.geometry = baked.body[i].levels[n]; });
-      podMesh.position.y = pods[n];
+      launcher.position.y = kit.roof[n];
     },
     // The part that falls off as number n + 1, turning around its own middle
     piece(n) {

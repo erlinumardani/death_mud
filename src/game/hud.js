@@ -1,6 +1,7 @@
 // Race overlay: standings, gauges, weapons, minimap and messages
 import { SUPPLY, icon, supplyIcon } from './icons.js';
 import { PARTS, PARTS_LOST, STAGES, stageOf } from './damage.js';
+import { MAX_MISSILES } from './race.js';
 
 const $ = (html) => {
   const t = document.createElement('template');
@@ -9,6 +10,9 @@ const $ = (html) => {
 };
 
 const TIPS = [['↑ ↓ ← →', 'kemudi', 'drive'], ['Spasi', 'tembak', 'a'], ['Q', 'rudal', 'x'], ['E', 'ranjau', 'y'], ['Shift', 'turbo', 'b']];
+
+const ARC = 'M20.500 86 A46 46 0 1 1 95.500 86'; // speedometer, open at the bottom
+const TOP = 190; // km/h at its end
 
 export class Hud {
   // info: { track, haze, tips }
@@ -19,12 +23,13 @@ export class Hud {
     el.innerHTML = `
       <div class="hud-air" style="--haze:${haze}"></div>
       <div class="hud-crit"></div><div class="hud-hurt"></div>
-      <div class="hud-race"><b class="place"></b><span class="of"></span><div><span class="lap"></span><i class="laps">${'<u></u>'.repeat(race.laps)}</i><em>${track}</em></div></div>
+      <div class="hud-race"><div class="spot"><b class="place"></b><span class="of"></span></div><div class="leg"><span class="lap"></span><i class="laps">${'<u></u>'.repeat(race.laps)}</i><em>${track}</em></div></div>
       <ol class="hud-order"></ol>
       <div class="hud-feed" aria-live="polite"></div>
       <div class="hud-car">
         <canvas class="hud-map" width="330" height="220" aria-hidden="true"></canvas>
-        <div class="dash"><p class="speed"><b></b>km/j</p><div class="hp" role="img">${'<i></i>'.repeat(12)}</div><p class="hp-text"></p></div>
+        <div class="gauge"><svg viewBox="0 0 116 96" aria-hidden="true"><path pathLength="100" d="${ARC}"/><path class="needle" pathLength="100" d="${ARC}"/></svg><p class="speed"><b></b>km/j</p></div>
+        <div class="dash"><div class="hp" role="img">${'<i></i>'.repeat(12)}</div><p class="hp-text"></p></div>
       </div>
       <div class="hud-guns">${slot('ammo', 'Spasi', 'a')}${slot('missile', 'Q', 'x')}${slot('mines', 'E', 'y')}${slot('turbo', 'Shift', 'b')}</div>
       <p class="hud-cash"></p>
@@ -33,7 +38,7 @@ export class Hud {
     const q = (s) => el.querySelector(s);
     this.ui = {
       place: q('.place'), of: q('.of'), lap: q('.lap'), laps: [...el.querySelectorAll('.laps u')], order: q('.hud-order'), map: q('.hud-map'),
-      speed: q('.speed b'), hp: q('.hp'), cells: [...el.querySelectorAll('.hp i')], hpText: q('.hp-text'), cash: q('.hud-cash'),
+      speed: q('.speed b'), gauge: q('.gauge'), needle: q('.needle'), hp: q('.hp'), cells: [...el.querySelectorAll('.hp i')], hpText: q('.hp-text'), cash: q('.hud-cash'),
       big: q('.hud-big'), feed: q('.hud-feed'), hurt: q('.hud-hurt'), crit: q('.hud-crit'), tips: q('.hud-tips'),
     };
     this.slots = Object.fromEntries(['ammo', 'missile', 'mines', 'turbo'].map((k) => {
@@ -92,7 +97,7 @@ export class Hud {
 
   // The player's car dropped to another damage stage
   damaged(stage) {
-    const color = stage >= 5 ? '#ff5a36' : stage >= 3 ? '#ffc62e' : null;
+    const color = stage >= 5 ? '#ff5a1f' : stage >= 3 ? '#ffb31f' : null;
     const n = PARTS_LOST[stage];
     if (n > PARTS_LOST[stage - 1]) this.feed(`${PARTS[this.race.player.car][n - 1]} lepas!`, color);
     else this.feed(STAGES[stage].note, color);
@@ -137,7 +142,10 @@ export class Hud {
     const lap = Math.min(race.laps, Math.max(1, p.lap));
     ui.lap.textContent = `Putaran ${lap}`;
     ui.laps.forEach((u, i) => { u.className = i < lap - 1 ? 'done' : i === lap - 1 ? 'now' : ''; });
-    ui.speed.textContent = p.dead ? 0 : Math.round(Math.abs(p.speed) * 3.4);
+    const kmh = p.dead ? 0 : Math.round(Math.abs(p.speed) * 3.4);
+    ui.speed.textContent = kmh;
+    ui.needle.style.strokeDasharray = `${Math.min(100, (kmh / TOP) * 100)} 100`;
+    ui.gauge.classList.toggle('boost', !!p.boosting);
     const hp = Math.max(0, p.hp);
     ui.cells.forEach((c, i) => { c.className = i < Math.ceil((hp / 100) * ui.cells.length) ? 'on' : ''; });
     const stage = stageOf(hp);
@@ -145,7 +153,7 @@ export class Hud {
     ui.hpText.textContent = p.dead ? 'Hancur' : `Bodi ${Math.ceil(hp)}, ${STAGES[stage].name.toLowerCase()}`;
     ui.crit.className = `hud-crit ${p.dead ? '' : stage === 6 ? 'on worst' : stage === 5 ? 'on' : ''}`;
     this.slot('ammo', Math.floor(p.ammo), p.ammo / 100, p.ammo < 20);
-    this.slot('missile', p.missiles, p.missiles / 6, false);
+    this.slot('missile', p.missiles, p.missiles / MAX_MISSILES, false);
     this.slot('mines', p.mines, Math.min(1, p.mines / 8), false);
     this.slot('turbo', Math.floor(p.turbo), p.turbo / 100, p.turbo < 12);
     this.slots.missile.box.classList.toggle('none', !p.missiles);
@@ -170,10 +178,10 @@ export class Hud {
     const ctx = ui.map.getContext('2d');
     ctx.clearRect(0, 0, ui.map.width, ui.map.height);
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(247,236,210,0.28)';
+    ctx.strokeStyle = 'rgba(239,230,214,0.25)';
     ctx.lineWidth = 15;
     ctx.stroke(this.path);
-    ctx.strokeStyle = '#f7ecd2';
+    ctx.strokeStyle = '#efe6d6';
     ctx.lineWidth = 6;
     ctx.stroke(this.path);
     ctx.fillStyle = '#ff3b22';

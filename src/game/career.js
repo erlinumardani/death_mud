@@ -1,5 +1,5 @@
 // Career rules: money, garage, standings and race offers. Pure data, saved as JSON.
-import { CARS, CAR_KEYS, MAX_LEVEL, carStats, upgradeCost } from './cars.js';
+import { CARS, CAR_KEYS, FACTORY, MAX_LEVEL, carStats, upgradeCost } from './cars.js';
 
 export const TIERS = {
   easy: { name: 'Kelas Kampung', prize: [1300, 800, 400, 100], points: [4, 2, 1, 0], laps: 3 },
@@ -22,7 +22,7 @@ export const EXTRAS = {
 };
 export const LOAN = { amount: 2000, repay: 2900, races: 4 };
 export const PLAYER_COLOR = '#ffb51f';
-export const BOSS = { id: 'boss', name: 'Si Hantu Kawah', car: 'spray', skill: 1, aggression: 0.9, color: '#d9d2ff', up: { engine: 3, tire: 3, armor: 3 } };
+export const BOSS = { id: 'boss', name: 'Si Hantu Kawah', car: 'spray', skill: 1, aggression: 0.9, color: '#d9d2ff', up: { gun: 3, launcher: 3, engine: 3, tire: 3, armor: 3 } };
 
 // Drivers from champion to back marker, with the slogan on their tailgate
 const RIVALS = [
@@ -43,7 +43,7 @@ const pick = (list, random) => list[Math.floor(random() * list.length)];
 
 export function newCareer(name, difficulty = 'normal', random = Math.random) {
   const career = {
-    version: 1, name, difficulty, cash: 500, car: 'mn128', up: { engine: 0, tire: 0, armor: 0 }, hp: 100,
+    version: 1, name, difficulty, cash: 500, car: 'mn128', up: { ...FACTORY }, hp: 100,
     points: 0, round: 1, extras: {}, loan: null, champion: false, wins: 0, kills: 0,
     drivers: RIVALS.map(([n], i) => {
       const form = 1 - i / (RIVALS.length - 1); // 1 = title holder, 0 = back marker
@@ -57,6 +57,16 @@ export function newCareer(name, difficulty = 'normal', random = Math.random) {
   career.offers = makeOffers(career, random);
   return career;
 }
+
+// Careers saved before a part existed start it at factory level
+export function revive(career) {
+  career.up = { ...FACTORY, ...career.up };
+  career.extras ??= {};
+  return career;
+}
+
+// Everything bolted to the player's car, as gear.js wants it
+export const gearOf = (career) => ({ ...career.up, spikes: !!career.extras.spikes, mines: !!career.extras.mines, rocket: !!career.extras.rocket });
 
 export function standings(career) {
   return [...career.drivers, { id: 'player', name: career.name, points: career.points, player: true, car: career.car }]
@@ -110,7 +120,7 @@ export function repair(career) {
 
 export function buyCar(career, key) {
   if (key === career.car || !pay(career, CARS[key].price - tradeIn(career))) return false;
-  Object.assign(career, { car: key, up: { engine: 0, tire: 0, armor: 0 }, hp: 100 });
+  Object.assign(career, { car: key, up: { ...FACTORY }, hp: 100 });
   return true;
 }
 
@@ -143,17 +153,18 @@ export function makeEntrants(career, offer) {
   const best = rivals.reduce((a, b) => (b.skill > a.skill ? b : a));
   const entrants = rivals.map((d) => {
     const level = Math.round(d.skill * 2.4);
+    const up = d.up ?? { gun: level, launcher: level, engine: level, tire: level, armor: level };
     return {
       id: d.id, name: d.name, color: d.color, car: d.car, skill: Math.min(1, Math.max(0.05, d.skill + shift)) - wear * 0.08,
-      aggression: d.aggression, stats: carStats(d.car, d.up ?? { engine: level, tire: level, armor: level }),
+      aggression: d.aggression, stats: carStats(d.car, up), gear: { ...up, mines: d.skill > 0.45 },
       mines: d.skill > 0.45 ? 3 : 0, missiles: d.skill > 0.7 ? 2 : d.skill > 0.35 ? 1 : 0, hp: (extras.sabotage && d === best ? 50 : 100) - wear * 8,
     };
   });
   // The player starts from the back of the grid
   entrants.push({
     id: 'player', player: true, name: career.name, color: PLAYER_COLOR, car: career.car, skill: 0.7,
-    stats: carStats(career.car, career.up), hp: career.hp,
-    mines: extras.mines ? 5 : 0, missiles: extras.missiles ? 4 : 1, spikes: !!extras.spikes, rocket: !!extras.rocket,
+    stats: carStats(career.car, career.up), gear: gearOf(career), hp: career.hp,
+    mines: extras.mines ? 5 : 0, missiles: carStats(career.car, career.up).rockets + (extras.missiles ? 3 : 0), spikes: !!extras.spikes, rocket: !!extras.rocket,
   });
   return entrants;
 }
