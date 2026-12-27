@@ -23,6 +23,7 @@ const SHOTS = {
 };
 const SPOT = { x: 0, z: 0, h: 0.62 }; // where a parked car stands
 const DOOR_Z = -9;
+const FRONT = 28; // the hall reaches behind the camera, which stands far back on tall screens
 // Cars leave to the left behind the wall and arrive from the right, nose first. With these bends and this
 // head start every pair of cars keeps half a metre between them and clears the door posts.
 const BEND = 5;
@@ -31,10 +32,19 @@ const WAY_OUT = new Route(0, 0, Math.PI, [[6.5], [TURN, 1 / BEND], [4]]);
 const WAY_IN = new Route(BEND + 2.4, -6.5 - BEND, -Math.PI / 2, [[2.4], [TURN, 1 / BEND], [6.5]]);
 const GAP = 8.3;
 
-function floorTexture() {
+const picture = (canvas) => {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+};
+
+// Concrete slabs of five metres: the bay with its paint and stains, and the bare floor in front of it
+function floorTextures() {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1024;
+  canvas.width = canvas.height = 2048;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
   ctx.fillStyle = '#5d574e';
   ctx.fillRect(0, 0, 1024, 1024);
   for (let i = 0; i < 2600; i += 1) {
@@ -47,20 +57,26 @@ function floorTexture() {
   ctx.globalAlpha = 0.6;
   ctx.strokeStyle = '#2b2723';
   ctx.lineWidth = 4;
-  for (const p of [256, 512, 768]) {
+  for (const p of [0, 256, 512, 768, 1024]) {
     ctx.strokeRect(p, -10, 0, 1050);
     ctx.strokeRect(-10, p, 1050, 0);
   }
-  // Oil, and tyre tracks from the door to the lift
-  for (const [x, y, r] of [[470, 560, 70], [560, 500, 44], [300, 700, 60], [720, 640, 52]]) {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(12,10,9,0.9)');
-    g.addColorStop(0.7, 'rgba(18,15,13,0.55)');
-    g.addColorStop(1, 'transparent');
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  const bare = document.createElement('canvas');
+  bare.width = bare.height = 1024;
+  bare.getContext('2d').drawImage(canvas, 0, 0, 1024, 1024);
+  // Oil that dripped and was walked through: many small spots with a ragged edge
+  for (const [x, y, r] of [[470, 560, 30], [556, 506, 22], [318, 690, 26], [716, 630, 20]]) {
+    for (let i = 0; i < 46; i += 1) {
+      const a = Math.random() * 7;
+      const far = Math.random() ** 0.7 * r;
+      ctx.globalAlpha = 0.1 + Math.random() * 0.2;
+      ctx.fillStyle = i % 3 ? '#1d1712' : '#33271b';
+      ctx.beginPath();
+      ctx.ellipse(x + Math.cos(a) * far * 1.5, y + Math.sin(a) * far, (1 - (far / r) * 0.8) * r * (0.2 + Math.random() * 0.4) + 1, (1 - (far / r) * 0.8) * r * (0.14 + Math.random() * 0.3) + 1, a, 0, 7);
+      ctx.fill();
+    }
   }
+  // Tyre tracks from the door to the lift
   ctx.globalAlpha = 0.28;
   ctx.strokeStyle = '#120f0d';
   ctx.lineWidth = 24;
@@ -75,18 +91,49 @@ function floorTexture() {
   ctx.strokeStyle = '#d99a1e';
   ctx.lineWidth = 9;
   ctx.strokeRect(384, 372, 256, 300);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+  return [picture(canvas), picture(bare)];
+}
+
+// Trodden earth outside, hazy where it meets the hills
+function yardTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  [[0, '#84462f'], [0.3, '#8d4f30'], [1, '#6a3f27']].forEach(([at, c]) => g.addColorStop(at, c));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 1500; i += 1) {
+    const y = Math.random() ** 0.6 * 512;
+    ctx.globalAlpha = (y / 512) * (0.06 + Math.random() * 0.12);
+    ctx.fillStyle = i % 2 ? '#3a2015' : '#c98350';
+    ctx.beginPath();
+    ctx.ellipse(Math.random() * 1024, y, Math.random() ** 3 * 34 + 2, Math.random() ** 3 * 16 + 1, 0, 0, 7);
+    ctx.fill();
+  }
+  // Ruts of the cars that come from the right and leave to the left
+  ctx.lineWidth = 9;
+  for (const side of [-1, 1]) for (const wheel of [-22, 22]) {
+    for (const [c, shift] of [['#2e180f', 0], ['#b8733f', 6]]) {
+      ctx.globalAlpha = c === '#2e180f' ? 0.34 : 0.16;
+      ctx.strokeStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(512 + wheel + shift, 512);
+      ctx.bezierCurveTo(512 + wheel, 400, 512 + side * (90 - wheel * side), 330 + wheel, 512 + side * 560, 320 + wheel + shift);
+      ctx.stroke();
+    }
+  }
+  return picture(canvas);
 }
 
 // Dusk over the track, seen through the open door
 function duskTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 2048;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
   const g = ctx.createLinearGradient(0, 0, 0, 512);
   [[0, '#33305a'], [0.3, '#8a4a5c'], [0.5, '#e07b45'], [0.64, '#ffc36a'], [0.72, '#ffe0a0'], [1, '#6b4126']].forEach(([at, c]) => g.addColorStop(at, c));
   ctx.fillStyle = g;
@@ -127,9 +174,7 @@ function duskTexture() {
     }
     ctx.stroke();
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return picture(canvas);
 }
 
 // Light falling on the floor around the turntable
@@ -141,21 +186,30 @@ function shineTexture() {
   [[0, '#000000'], [0.63, '#000000'], [0.665, '#ffcf8f'], [0.74, '#7a5a34'], [0.86, '#22180d'], [1, '#000000']].forEach(([at, c]) => g.addColorStop(at, c));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return picture(canvas);
 }
 
+// Ceiling, beams and what hangs from them. The big lamp shines through all this, so none of it casts a shadow.
+function roof(k) {
+  const long = FRONT - DOOR_Z;
+  const mid = (FRONT + DOOR_Z) / 2;
+  k.box(20.4, 0.12, long + 0.4, 0x2e2621, 0, 7.6, mid);
+  for (let x = -8; x <= 8; x += 4) k.box(0.22, 0.4, long, 0x35302b, x, 6.7, mid);
+  for (let z = -5; z < FRONT; z += 5) k.box(19.8, 0.3, 0.26, 0x35302b, 0, 6.36, z);
+  k.cyl(0.04, 0.04, 1.55, 6, 0x35302b, 5.6, 6.8, -3.6).cyl(0.02, 0.02, 1.1, 5, 0x1b1815, -6, 7.03, -3).cyl(0.09, 0.09, 0.08, 8, 0x35302b, -6, 7.5, -3);
+}
+
+// No two faces may share a plane where they overlap: they would flicker
 function furnish(k) {
   const STEEL = 0x77736c;
-  // Walls: planks left, tin right, brick piers at the back
-  for (let i = 0; i < 15; i += 1) k.box(0.2, 6.6, 1.36, i % 2 ? 0x54453a : 0x4b3d33, -10, 3.3, -8.4 + i * 1.4);
-  for (let i = 0; i < 28; i += 1) k.box(0.16 + (i % 2) * 0.1, 6.6, 0.74, i % 7 === 3 ? 0x7a4630 : 0x5b6260, 10, 3.3, -8.7 + i * 0.75);
-  for (const [x, w] of [[-6.9, 6.2], [6.9, 6.2]]) k.box(w, 6.6, 0.4, 0x6a4a3b, x, 3.3, DOOR_Z);
-  k.box(20, 3.4, 0.4, 0x6a4a3b, 0, 6.3, DOOR_Z).box(20.4, 0.12, 19.6, 0x2e2621, 0, 7.6, 0.6).box(0.2, 1.4, 19, 0x4b3d33, -10, 7, 0).box(0.2, 1.4, 19, 0x4d5452, 10, 7, 0).box(8.3, 0.35, 0.6, STEEL, 0, 4.7, DOOR_Z + 0.1);
+  const long = FRONT - DOOR_Z;
+  const mid = (FRONT + DOOR_Z) / 2;
+  // Walls: overlapping planks left, tin right, brick piers at the back
+  for (let i = 0, z = -8.4; z < FRONT; i += 1, z += 1.4) k.box(i % 2 ? 0.25 : 0.2, 6.7, 1.42, i % 2 ? 0x54453a : 0x4b3d33, -10, 3.35, z);
+  for (let i = 0, z = -8.7; z < FRONT; i += 1, z += 0.75) k.box(0.16 + (i % 2) * 0.1, 6.7, 0.77, i % 7 === 3 ? 0x7a4630 : 0x5b6260, 10, 3.35, z);
+  for (const x of [-6.95, 6.95]) k.box(6.1, 4.6, 0.4, 0x6a4a3b, x, 2.3, DOOR_Z);
+  k.box(20, 3.1, 0.4, 0x6a4a3b, 0, 6.15, DOOR_Z).box(0.34, 1.05, long, 0x4b3d33, -10, 7.1, mid).box(0.34, 1.05, long, 0x4d5452, 10, 7.1, mid).box(8.4, 0.35, 0.68, STEEL, 0, 4.7, DOOR_Z + 0.1);
   for (const x of [-3.95, 3.95]) k.box(0.3, 4.6, 0.6, 0xd99a1e, x, 2.3, DOOR_Z + 0.1);
-  for (let x = -8; x <= 8; x += 4) k.box(0.22, 0.4, 19, 0x35302b, x, 6.7, 0);
-  for (const z of [-5, 0, 5]) k.box(20, 0.3, 0.22, 0x35302b, 0, 6.4, z);
   k.sign('banner', 7.4, 0.92, 0, 5.5, DOOR_Z + 0.24);
   k.sign('ban', 2.8, 1.4, 7, 3.7, DOOR_Z + 0.22).sign('oli', 2.8, 1.4, -7, 3.7, DOOR_Z + 0.22);
 
@@ -171,18 +225,22 @@ function furnish(k) {
   k.box(0.12, 2.2, 4.4, 0x3a5a58, 9.8, 2.9, -2.6).box(1.3, 0.12, 5, 0x6d4f32, 9.1, 1.1, -2.6).box(1.1, 1, 0.12, 0x4b3623, 9.1, 0.55, -5).box(1.1, 1, 0.12, 0x4b3623, 9.1, 0.55, -0.2);
   for (let i = 0; i < 9; i += 1) {
     const z = -4.4 + i * 0.45;
-    k.box(0.06, 0.55 + (i % 3) * 0.22, 0.09, i % 4 === 1 ? 0xc93a22 : 0xb9b4a8, 9.7, 3.1, z).box(0.07, 0.16, 0.2, 0x8d887c, 9.69, 3.42 + (i % 3) * 0.1, z);
+    k.box(0.06, 0.55 + (i % 3) * 0.22, 0.09, i % 4 === 1 ? 0xc93a22 : 0xb9b4a8, 9.71, 3.1, z).box(0.09, 0.16, 0.2, 0x8d887c, 9.7, 3.42 + (i % 3) * 0.1, z);
   }
-  k.box(1.1, 1.35, 0.9, 0xb3281c, 6.6, 0.75, -7.6);
-  for (let i = 0; i < 4; i += 1) k.box(0.98, 0.24, 0.04, 0xd0432e, 6.6, 0.32 + i * 0.31, -7.13).box(0.5, 0.05, 0.05, 0xc9c0ae, 6.6, 0.4 + i * 0.31, -7.1);
+  // Bench grinder, the source of the sparks back there
+  k.box(0.3, 0.1, 0.24, 0x35302b, 9, 1.21, -3.4).cyl(0.13, 0.13, 0.34, 12, 0x3f6a72, 9, 1.38, -3.4, { turn: [1.57, 0, 0] });
+  for (const z of [-3.64, -3.16]) k.cyl(0.17, 0.17, 0.06, 16, 0x9a948a, 9, 1.38, z, { turn: [1.57, 0, 0] });
+  k.box(1.1, 1.35, 0.9, 0xb3281c, 8.3, 0.75, -8.1).box(0.96, 0.09, 0.76, 0x1b1815, 8.3, 0.045, -8.1);
+  for (let i = 0; i < 4; i += 1) k.box(0.98, 0.24, 0.04, 0xd0432e, 8.3, 0.32 + i * 0.31, -7.63).box(0.5, 0.05, 0.05, 0xc9c0ae, 8.3, 0.4 + i * 0.31, -7.6);
 
   // Tyres, drums, gas bottles, compressor
-  for (const [x, z, n] of [[8.4, 3.4, 5], [8.6, 4.9, 4], [-8.6, 1.2, 4], [5, -7.4, 5], [-8.5, 2.8, 2]]) {
+  for (const [x, z, n] of [[8.4, 3.4, 5], [8.6, 5.2, 4], [-8.6, 1.2, 4], [6.8, -7.9, 5], [-8.5, 3, 2]]) {
     for (let i = 0; i < n; i += 1) k.add(new THREE.TorusGeometry(0.52, 0.24, 9, 20), 0x2b2724, { at: [x + rnd(0.12), 0.25 + i * 0.46, z + rnd(0.12)], turn: [Math.PI / 2, 0, 0] });
   }
-  for (const [x, z, c] of [[-8.8, 5, 0x3f6a72], [-7.7, 5.5, 0xb3281c], [4.2, -8, 0x3f6a72]]) k.cyl(0.5, 0.5, 1.4, 16, c, x, 0.7, z, { shade: 0.15 }).cyl(0.53, 0.53, 0.07, 16, 0x2a2623, x, 0.48, z).cyl(0.53, 0.53, 0.07, 16, 0x2a2623, x, 0.95, z);
-  for (const [x, c] of [[3.4, 0x2f6f9c], [3.85, 0xb3281c]]) k.cyl(0.19, 0.19, 1.5, 12, c, x, 0.78, -7.9).cyl(0.07, 0.12, 0.2, 10, 0xc9c0ae, x, 1.62, -7.9);
-  k.add(new THREE.CapsuleGeometry(0.42, 1.2, 6, 14), 0xd99a1e, { at: [-4.8, 0.75, -7.9], turn: [0, 0, 1.57] }).box(0.6, 0.5, 0.5, 0x3a3531, -4.7, 1.4, -7.9);
+  for (const [x, z, c] of [[-8.8, 5, 0x3f6a72], [-7.7, 5.5, 0xb3281c], [5.4, -8.15, 0x3f6a72]]) k.cyl(0.5, 0.5, 1.4, 16, c, x, 0.7, z, { shade: 0.15 }).cyl(0.53, 0.53, 0.07, 16, 0x2a2623, x, 0.48, z).cyl(0.53, 0.53, 0.07, 16, 0x2a2623, x, 0.95, z);
+  for (const [x, c] of [[4.2, 0x2f6f9c], [4.62, 0xb3281c]]) k.cyl(0.19, 0.19, 1.5, 12, c, x, 0.75, -8.3).cyl(0.07, 0.12, 0.2, 10, 0xc9c0ae, x, 1.6, -8.3);
+  k.add(new THREE.CapsuleGeometry(0.42, 1.2, 6, 14), 0xd99a1e, { at: [-4.8, 0.75, -7.9], turn: [0, 0, 1.57] }).box(0.6, 0.5, 0.5, 0x3a3531, -4.7, 1.38, -7.9);
+  for (const x of [-5.3, -4.3]) k.box(0.1, 0.5, 0.62, 0x3a3531, x, 0.25, -7.9);
   // Jacked-up axle on stands, spare buggy wheel
   k.bar([6.2, 0.7, 1.6], [8, 0.7, 0.4], 0.1, STEEL, 8).cyl(0.02, 0.34, 0.7, 4, 0xb3281c, 6.6, 0.35, 1.35).cyl(0.02, 0.34, 0.7, 4, 0xb3281c, 7.6, 0.35, 0.7);
 }
@@ -222,7 +280,7 @@ export class Garage {
     this.hum = new Loop('hall');
     this.sounds = { door: new Loop('shutter', 'around', 0.35), hoist: new Loop('hoist', 'around', 0.3), valve: new Loop('steam', 'around', 0.2), table: new Loop('table') };
 
-    this.material = propMaterial();
+    this.material = propMaterial({}, undefined, { ROOM: '' });
     this.buildRoom();
     this.buildLights();
     this.fx = new Effects(this.scene, { density: matchMedia('(pointer: coarse)').matches ? 0.5 : 1, lights: 1 });
@@ -242,17 +300,22 @@ export class Garage {
       m.receiveShadow = true;
       return m;
     };
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.62, metalness: 0.05 }));
-    floor.receiveShadow = true;
-    const yard = new THREE.Mesh(new THREE.PlaneGeometry(40, 16).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7a4c2c, roughness: 1 }));
+    const [bay, bare] = floorTextures();
+    const ground = (map, z) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(20, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.05 }));
+      m.position.z = z;
+      m.receiveShadow = true;
+      return m;
+    };
+    const yard = new THREE.Mesh(new THREE.PlaneGeometry(40, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: yardTexture(), toneMapped: false }));
     yard.position.set(0, -0.02, DOOR_Z - 8);
     const dusk = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshBasicMaterial({ map: duskTexture(), toneMapped: false }));
     dusk.position.set(0, 4.4, DOOR_Z - 16);
-    scene.add(floor, yard, dusk, mesh(furnish));
+    scene.add(ground(bay, 0), ground(bare, 20), yard, dusk, mesh(furnish), mesh(roof, false));
 
     this.shutter = mesh((k) => {
-      for (let i = 0; i < 15; i += 1) k.box(7.7, 0.28, i % 2 ? 0.1 : 0.16, i % 2 ? 0x6f7672 : 0x7d8580, 0, 0.15 + i * 0.31, 0);
-      k.box(7.7, 0.14, 0.24, 0xd99a1e, 0, 0.02, 0);
+      for (let i = 0; i < 15; i += 1) k.box(7.7, 0.33, i % 2 ? 0.1 : 0.16, i % 2 ? 0x6f7672 : 0x7d8580, 0, 0.165 + i * 0.31, 0);
+      k.box(7.72, 0.14, 0.24, 0xd99a1e, 0, 0.04, 0);
     });
     this.shutter.position.z = DOOR_Z - 0.15;
     // Turntable on a scissor hoist: a round deck, crossed legs that open as it rises
@@ -275,7 +338,12 @@ export class Garage {
       return leg;
     }));
     this.hoist = new THREE.Group();
-    this.hoist.add(this.deck, ...this.legs);
+    // Rails the legs stand on, hidden under the deck while it is down
+    this.base = mesh((k) => {
+      k.cyl(2.55, 2.55, 0.03, 48, 0x35302b, 0, 0.015, 0);
+      for (const x of [-1.5, 1.5]) k.box(0.5, 0.05, 3.5, 0x4a4742, x, 0.035, 0).box(0.05, 0.1, 3.5, 0x67635b, x - 0.24, 0.06, 0).box(0.05, 0.1, 3.5, 0x67635b, x + 0.24, 0.06, 0);
+    });
+    this.hoist.add(this.deck, this.base, ...this.legs);
     // Ceiling fan and swinging lamp
     this.fan = mesh((k) => {
       k.cyl(0.18, 0.18, 0.3, 10, 0x35302b, 0, 0, 0);
@@ -284,7 +352,7 @@ export class Garage {
     this.fan.position.set(5.6, 5.9, -3.6);
     this.cord = new THREE.Group();
     this.cord.position.set(-6, 6.5, -3);
-    const shade = mesh((k) => k.cyl(0.02, 0.02, 2.4, 5, 0x1b1815, 0, -1.2, 0).add(new THREE.ConeGeometry(0.55, 0.42, 16, 1, true), 0x7c1d14, { at: [0, -2.45, 0] }), false);
+    const shade = mesh((k) => k.cyl(0.02, 0.02, 2.4, 5, 0x1b1815, 0, -1.2, 0).add(new THREE.ConeGeometry(0.55, 0.42, 16, 1, true), 0x7c1d14, { at: [0, -2.45, 0] }).add(new THREE.ConeGeometry(0.54, 0.41, 16, 1, true).scale(-1, 1, 1), 0xe08a5a, { at: [0, -2.46, 0] }), false);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff6a3c, toneMapped: false }));
     bulb.position.y = -2.62;
     this.cord.add(shade, bulb);
@@ -324,7 +392,7 @@ export class Garage {
 
   show(shot) {
     this.shot = SHOTS[shot] ? shot : 'race';
-    this.liftTo = shot === 'shop' ? 1 : 0;
+    this.liftTo = shot === 'shop' && !this.motion ? 1 : 0; // the plate stays down until the cars have changed places
     this.doorTo = { race: 0.62, title: 0.62, dealer: 1 }[shot] ?? 0.2;
   }
 
@@ -630,10 +698,11 @@ export class Garage {
     this.warmUp(dt);
     const high = ease(this.lift) * 1.25;
     this.deck.position.y = 0.05 + high;
+    this.base.visible = high > 0.04;
     for (const leg of this.legs) {
       leg.visible = high > 0.04;
-      leg.position.y = high / 2;
-      leg.rotation.x = leg.userData.lean * Math.asin(Math.min(1, high / 3.2));
+      leg.position.y = high / 2 + 0.06;
+      leg.rotation.x = leg.userData.lean * Math.asin(clamp((high - 0.2) / 3.2, 0, 1));
     }
     this.shutter.position.y = this.door * 4.3;
     if (!this.ride.route && this.ride !== this.guest) {
@@ -655,22 +724,24 @@ export class Garage {
     }
     const hang = this.cord.localToWorld(this.red.position.set(0, -2.8, 0));
     this.red.position.copy(hang);
-    // A loose contact makes the bulb blink now and then
-    this.red.intensity = 26 * (Math.sin(t * 0.7) > 0.96 && Math.sin(t * 61) > 0 ? 0.25 : 1);
+    this.red.intensity = 26 + Math.sin(t * 1.9) * 0.8 + Math.sin(t * 5.3) * 0.5; // an old bulb: never quite steady, never blinking
     fx.batch.put(hang.x, hang.y + 0.15, hang.z, 2.6, 1, 0.42, 0.2, 0.55, 0, FRAME.glow, 1, 0);
     fx.batch.put(9.6, 4.5, -2.4, 4, 0.4, 0.95, 0.9, 0.28, 0, FRAME.glow, 1, 0);
-    // Dust hanging in the light, now and then a welder at the back
+    // Dust hanging in the light, now and then sparks from the grinder on the bench
     if (Math.random() < dt * 5) fx.add(rnd(12), 1 + Math.random() * 4, rnd(10), { v: [rnd(0.3), 0.08, rnd(0.3)], from: '#ffdfae', size: 0.05, life: 5, frame: FRAME.glow, glow: 1, alpha: 0.8, fadeIn: 0.3 });
-    if (Math.sin(t * 0.6) > 0.72 && Math.random() < dt * 22) {
-      fx.sparks(8.7, 1.25, -3.4, 4, 5, [-2, 2, 1], '#9ed4ff');
-      fx.add(8.7, 1.3, -3.4, { from: '#d8f0ff', size: 2.4, life: 0.06, frame: FRAME.glow, glow: 1 });
+    const grind = this.still ? 0 : ease(clamp((Math.sin(t * 0.6) - 0.7) * 8, 0, 1));
+    if (grind > 0) {
+      fx.batch.put(8.8, 1.4, -3.16, 0.7, 1, 0.66, 0.3, grind * 0.8, 0, FRAME.glow, 1, 0);
+      if (Math.random() < dt * 34 * grind) fx.sparks(8.83, 1.38, -3.16, 2, 2.4, [-2.6, 0.6, 1.2], '#ffb050');
     }
     fx.update(dt);
     this.moveCamera(dt);
   }
 
   moveCamera(dt) {
-    const to = SHOTS[this.motion ? (this.motion.done ? 'race' : 'dealer') : this.shot];
+    // Watches the cars change places, unless the black market is open: that corner has nothing to do with them
+    const corner = this.shot === 'market' && !this.motion?.done;
+    const to = SHOTS[this.motion?.done ? 'race' : this.motion && !corner ? 'dealer' : this.shot];
     const k = this.still ? 1 : 1 - Math.exp(-dt * 3.2);
     const pull = this.pull ?? 1;
     const sway = this.still ? 0 : 0.1;
@@ -678,10 +749,10 @@ export class Garage {
     const aim = new THREE.Vector3(...to.aim);
     want.sub(aim);
     // Follows a driving car a little
-    if (this.motion && !this.still) aim.z += clamp(this.ride.slot.position.z, -9, 4) * 0.09;
+    if (this.motion && !corner && !this.still) aim.z += clamp(this.ride.slot.position.z, -9, 4) * 0.09;
     // On tall screens the camera steps back; it stays near the middle so the side walls never cut in
-    if (!this.wide && this.shot !== 'market') want.set(want.x * 0.5, want.y, want.z * 1.12);
-    want.multiplyScalar(this.shot === 'market' ? Math.min(pull, 1.5) : pull).add(aim);
+    if (!this.wide && !corner) want.set(want.x * 0.5, want.y, want.z * 1.12);
+    want.multiplyScalar(corner ? Math.min(pull, 1.5) : pull).add(aim);
     want.x = clamp(want.x, -9.2, 9.2);
     want.x += Math.sin(this.time * 0.31) * sway * 2;
     want.y += Math.sin(this.time * 0.43) * sway;

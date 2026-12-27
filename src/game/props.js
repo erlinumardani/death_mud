@@ -201,7 +201,8 @@ function signAtlas() {
 /* ---------- material ---------- */
 
 // theme.cover: colour that settles on everything facing up (snow, dust).
-// defines: SWAY bends grass with the wind, CHEER makes a crowd hop
+// defines: SWAY bends grass with the wind, CHEER makes a crowd hop, ROOM is for things seen from close by:
+// the grime lies flat on every face and stays put on doors and lifts that move
 export function propMaterial({ cover = 0xffffff, coverAmount: amount = 0 } = {}, time = { value: 0 }, defines = {}) {
   const grass = 'SWAY' in defines;
   const material = new THREE.MeshStandardMaterial({
@@ -232,13 +233,24 @@ export function propMaterial({ cover = 0xffffff, coverAmount: amount = 0 } = {},
         #ifdef USE_INSTANCING
           spot = instanceMatrix * spot;
         #endif
-        vSpot = (modelMatrix * spot).xyz;`);
+        #ifdef ROOM
+          vSpot = spot.xyz;
+        #else
+          vSpot = (modelMatrix * spot).xyz;
+        #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vSpot; uniform sampler2D grime; uniform vec3 cover; uniform float amount;`)
       .replace('#include <normal_fragment_maps>', `
-        vec4 g1 = texture2D(grime, (vSpot.xz + vSpot.y * vec2(0.71, 0.43)) / 7.0);
-        vec4 g2 = texture2D(grime, vSpot.zy / 19.0 + 0.4);
+        #ifdef ROOM
+          vec3 side = abs(cross(dFdx(vSpot), dFdy(vSpot)));
+          vec2 lie = side.y > max(side.x, side.z) ? vSpot.xz : side.x > side.z ? vSpot.zy : vSpot.xy;
+          vec4 g1 = texture2D(grime, lie / 5.0, 3.0); // blurred: soot, not pebbles
+          vec4 g2 = texture2D(grime, lie / 13.0 + 0.4, 2.0);
+        #else
+          vec4 g1 = texture2D(grime, (vSpot.xz + vSpot.y * vec2(0.71, 0.43)) / 7.0);
+          vec4 g2 = texture2D(grime, vSpot.zy / 19.0 + 0.4);
+        #endif
         #ifdef SWAY
           normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
         #endif
